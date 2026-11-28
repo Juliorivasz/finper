@@ -28,7 +28,7 @@ ALTER TABLE public.debts
   ADD COLUMN IF NOT EXISTS amount_ars NUMERIC(12, 2) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS rate_type TEXT DEFAULT NULL;
 
-UPDATE public.debts SET amount_ars = total_amount WHERE amount_ars IS NULL;
+UPDATE public.debts SET amount_ars = amount WHERE amount_ars IS NULL;
 
 -- 4. Pagos de Deudas (debt_payments)
 ALTER TABLE public.debt_payments

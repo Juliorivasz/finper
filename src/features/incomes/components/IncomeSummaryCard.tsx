@@ -1,4 +1,7 @@
 import NumberFlow from "@number-flow/react";
+import { useCurrencyStore } from "@/lib/currency/useCurrencyStore";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getDisplayAmount } from "@/lib/currency/ratesService";
 import { IncomeAverageMetrics } from "../utils/incomeCalculations";
 
 interface IncomeSummaryCardProps {
@@ -16,8 +19,17 @@ export function IncomeSummaryCard({
   isFiltered = false,
   rangeMetrics,
 }: IncomeSummaryCardProps) {
-  const displayTotal = isFiltered && rangeMetrics ? rangeMetrics.total : ingresosMes;
+  const { displayCurrency } = useCurrencyStore();
+  const { rates } = useExchangeRates();
+  const blueRate = rates?.blue || 1350;
+
+  const rawTotal = isFiltered && rangeMetrics ? rangeMetrics.total : ingresosMes;
   const showAverages = isFiltered && rangeMetrics && rangeMetrics.count > 0;
+
+  const total = getDisplayAmount(rawTotal, displayCurrency, blueRate);
+  const monthlyAvg = getDisplayAmount(rangeMetrics?.monthlyAverage || 0, displayCurrency, blueRate);
+  const perTxAvg = getDisplayAmount(rangeMetrics?.averagePerTransaction || 0, displayCurrency, blueRate);
+  const balance = getDisplayAmount(balanceTotal, displayCurrency, blueRate);
 
   return (
     <div className="bg-card p-4 rounded-xl border border-border shadow-sm mb-6">
@@ -32,9 +44,9 @@ export function IncomeSummaryCard({
               "..."
             ) : (
               <NumberFlow
-                value={displayTotal}
+                value={total.amount}
                 locales="es-AR"
-                format={{ style: "currency", currency: "ARS", minimumFractionDigits: 2 }}
+                format={{ style: "currency", currency: total.currency, minimumFractionDigits: 2 }}
               />
             )}
           </span>
@@ -55,9 +67,9 @@ export function IncomeSummaryCard({
               "—"
             ) : (
               <NumberFlow
-                value={rangeMetrics.monthlyAverage}
+                value={monthlyAvg.amount}
                 locales="es-AR"
-                format={{ style: "currency", currency: "ARS", minimumFractionDigits: 2 }}
+                format={{ style: "currency", currency: monthlyAvg.currency, minimumFractionDigits: 2 }}
               />
             )}
           </span>
@@ -76,9 +88,9 @@ export function IncomeSummaryCard({
               "—"
             ) : (
               <NumberFlow
-                value={rangeMetrics.averagePerTransaction}
+                value={perTxAvg.amount}
                 locales="es-AR"
-                format={{ style: "currency", currency: "ARS", minimumFractionDigits: 2 }}
+                format={{ style: "currency", currency: perTxAvg.currency, minimumFractionDigits: 2 }}
               />
             )}
           </span>
@@ -105,9 +117,9 @@ export function IncomeSummaryCard({
               "..."
             ) : (
               <NumberFlow
-                value={balanceTotal}
+                value={balance.amount}
                 locales="es-AR"
-                format={{ style: "currency", currency: "ARS", minimumFractionDigits: 2 }}
+                format={{ style: "currency", currency: balance.currency, minimumFractionDigits: 2 }}
               />
             )}
           </span>

@@ -92,3 +92,24 @@ export function formatMoney(amount: number, currency: Currency = 'ARS'): string 
       return `$${formatted}`;
   }
 }
+
+/**
+ * Convierte un importe en ARS a la divisa de visualización elegida por el usuario
+ */
+export function getDisplayAmount(
+  amountArs: number,
+  displayCurrency: 'ARS' | 'USD',
+  blueRate: number = 1350
+): { amount: number; currency: 'ARS' | 'USD' } {
+  if (displayCurrency === 'USD') {
+    const rate = blueRate > 0 ? blueRate : 1350;
+    return {
+      amount: Number((amountArs / rate).toFixed(2)),
+      currency: 'USD',
+    };
+  }
+  return {
+    amount: amountArs,
+    currency: 'ARS',
+  };
+}

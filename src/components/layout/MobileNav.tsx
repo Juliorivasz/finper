@@ -25,7 +25,7 @@ export function MobileNav() {
   return (
     <>
       {/* Mobile Top Header */}
-      <header className="md:hidden flex items-center justify-between px-4 h-14 bg-background border-b border-border sticky top-0 z-40">
+      <header className="md:hidden flex items-center justify-between px-6 h-14 bg-background border-b border-border sticky top-0 z-40">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#2a2a2a] to-[#050505] flex items-center justify-center border border-gray-500/50 shadow-sm">
             <span className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-br from-white via-gray-400 to-white">
@@ -37,8 +37,7 @@ export function MobileNav() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <CurrencyToggle />
+        <div>
           {user ? (
             <Popover>
               <PopoverTrigger asChild>
@@ -49,10 +48,16 @@ export function MobileNav() {
                   <UserIcon className="w-4 h-4" />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-56 p-2 z-[60]">
+              <PopoverContent align="end" className="w-60 p-2 z-[60]">
                 <div className="flex flex-col space-y-1 p-2 border-b border-border mb-2">
                   <p className="text-sm font-medium text-foreground">{user.user_metadata?.full_name || "Usuario"}</p>
                   <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                </div>
+
+                {/* Moneda Principal en perfil */}
+                <div className="flex items-center justify-between px-2 py-2 mb-2 bg-muted/40 rounded-lg border border-border/50">
+                  <span className="text-xs font-medium text-foreground">Moneda</span>
+                  <CurrencyToggle />
                 </div>
                 <button
                   onClick={logout}
@@ -167,6 +172,15 @@ export function MobileNav() {
                 </div>
                 <span className="font-semibold text-foreground">Movimientos</span>
               </Link>
+            </div>
+
+            {/* Moneda Principal en Drawer */}
+            <div className="mt-5 p-4 rounded-2xl bg-muted/30 border border-border flex items-center justify-between">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Moneda Principal</p>
+                <p className="text-xs text-muted-foreground">Cambia la divisa en toda la app</p>
+              </div>
+              <CurrencyToggle />
             </div>
           </div>
         </div>
