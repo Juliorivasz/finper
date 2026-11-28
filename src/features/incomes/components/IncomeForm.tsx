@@ -9,11 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { FormField } from "@/components/ui/form-field";
 import { AnimatedAmountInput } from "@/components/ui/animated-amount-input";
+import { CurrencySelector } from "@/components/ui/currency-selector";
+import { convertToArs } from "@/lib/currency/ratesService";
+import { Currency, RateSource } from "@/lib/currency/types";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 const formSchema = z.object({
   amount: z.number().positive("El monto debe ser mayor a 0"),
+  currency: z.enum(["ARS", "USD", "USDT", "USDC"]).optional(),
+  exchange_rate: z.number().positive().optional(),
+  rate_type: z.string().optional(),
   description: z.string().min(1, "La descripción es requerida"),
   category: z.string().min(1, "La categoría es requerida"),
   date: z.string().min(1, "La fecha es requerida"),
@@ -41,23 +47,41 @@ export function IncomeForm({ onSuccessCallback }: IncomeFormProps) {
     register,
     handleSubmit,
     control,
+    watch,
+    setValue,
     reset,
     formState: { errors },
   } = useForm<IncomeFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       amount: "" as unknown as number,
+      currency: "ARS",
+      exchange_rate: 1,
+      rate_type: "ars",
       date: new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split("T")[0],
       category: "",
       description: "",
     },
   });
 
+  const currency = watch("currency") as Currency;
+  const exchangeRate = watch("exchange_rate") || 1;
+  const rateType = watch("rate_type") as RateSource;
+  const amount = Number(watch("amount")) || 0;
+
   const onSubmit = (data: IncomeFormValues) => {
+    const rate = Number(data.exchange_rate) || 1;
+    const amountNum = Number(data.amount);
+    const amountArs = convertToArs(amountNum, data.currency as Currency, rate);
+
     createIncome(
       {
         ...data,
-        amount: Number(data.amount),
+        amount: amountNum,
+        amount_ars: amountArs,
+        currency: data.currency as Currency,
+        exchange_rate: rate,
+        rate_type: data.rate_type as RateSource,
         date: new Date(data.date).toISOString(),
       },
       {
@@ -75,6 +99,17 @@ export function IncomeForm({ onSuccessCallback }: IncomeFormProps) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+      {/* Selector de Moneda y Tipo de Cambio */}
+      <CurrencySelector
+        currency={currency}
+        onCurrencyChange={(c) => setValue("currency", c)}
+        exchangeRate={exchangeRate}
+        onExchangeRateChange={(r) => setValue("exchange_rate", r)}
+        rateType={rateType}
+        onRateTypeChange={(t) => setValue("rate_type", t)}
+        amount={amount}
+      />
+
       {/* Monto */}
       <FormField label="Monto" error={errors.amount?.message} required>
         <Controller

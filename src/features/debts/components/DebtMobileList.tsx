@@ -6,6 +6,7 @@ import { es } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency/ratesService";
 import { ProcessedDebt } from "./DebtTable";
 import { getCardDisplayTitle, calculateInstallmentMetrics } from "../utils/debtCalculations";
 
@@ -76,16 +77,27 @@ export function DebtMobileList({
               </div>
 
               <div className="flex flex-col items-end shrink-0">
-                <span className="font-bold text-primary whitespace-nowrap text-right text-lg leading-none">
-                  ${formatCurrency(Math.max(0, debt.pending))}
-                </span>
+                {debt.currency && debt.currency !== "ARS" ? (
+                  <>
+                    <span className="font-bold text-primary whitespace-nowrap text-right text-lg leading-none">
+                      {formatMoney(Math.max(0, debt.pending), debt.currency)}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground mt-0.5">
+                      ≈ ${formatCurrency(Math.max(0, debt.pending) * (debt.exchange_rate || 1))}
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-bold text-primary whitespace-nowrap text-right text-lg leading-none">
+                    ${formatCurrency(Math.max(0, debt.pending))}
+                  </span>
+                )}
                 {debt.interestAmount > 0 && (
                   <span className="text-[11px] text-red-500 font-medium mt-1">
                     +${formatCurrency(debt.interestAmount)} mora
                   </span>
                 )}
                 <span className="text-xs text-muted-foreground mt-1">
-                  de ${formatCurrency(debt.amount)}
+                  de {debt.currency && debt.currency !== "ARS" ? formatMoney(debt.amount, debt.currency) : `$${formatCurrency(debt.amount)}`}
                 </span>
               </div>
             </div>

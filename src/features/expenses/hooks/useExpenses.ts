@@ -63,6 +63,10 @@ export function useCreateExpense() {
         .insert([{
           user_id: user.id,
           amount: newExpense.amount,
+          currency: newExpense.currency || 'ARS',
+          exchange_rate: newExpense.exchange_rate || 1,
+          amount_ars: (newExpense as any).amount_ars || newExpense.amount,
+          rate_type: newExpense.rate_type || null,
           category_id: newExpense.category_id,
           date: newExpense.date,
           description: newExpense.description,
@@ -74,8 +78,9 @@ export function useCreateExpense() {
       return data;
     },
     onSuccess: () => {
-      // Invalidar para refrescar la lista de gastos
+      // Invalidar para refrescar la lista de gastos y el balance
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["balance"] });
     },
   });
 }

@@ -70,12 +70,22 @@ export function useCreateDebt() {
       
       if (!user) throw new Error("No user found");
 
+      const currency = newDebt.currency || "ARS";
+      const exchange_rate = newDebt.exchange_rate || 1;
+      const amount_ars = newDebt.amount_ars !== undefined
+        ? newDebt.amount_ars
+        : (currency === "ARS" ? newDebt.amount : newDebt.amount * exchange_rate);
+
       const { data, error } = await supabase
         .from("debts")
         .insert([{
           user_id: user.id,
           type: newDebt.type,
           amount: newDebt.amount,
+          currency,
+          exchange_rate,
+          amount_ars,
+          rate_type: newDebt.rate_type || "ars",
           description: newDebt.description,
           due_date: newDebt.due_date || null,
           interest_rate: newDebt.interest_rate || null,

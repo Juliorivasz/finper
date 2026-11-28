@@ -11,6 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { FormField } from "@/components/ui/form-field";
 import { AnimatedAmountInput } from "@/components/ui/animated-amount-input";
+import { CurrencySelector } from "@/components/ui/currency-selector";
+import { convertToArs } from "@/lib/currency/ratesService";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -26,12 +28,17 @@ export function ExpenseForm({ onSuccessCallback }: ExpenseFormProps) {
     register,
     handleSubmit,
     control,
+    watch,
+    setValue,
     reset,
     formState: { errors },
   } = useForm<ExpenseFormValues>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
       amount: "" as unknown as number,
+      currency: "ARS",
+      exchange_rate: 1,
+      rate_type: "ars",
       date: new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split("T")[0],
       category_id: "",
       description: "",
@@ -39,13 +46,24 @@ export function ExpenseForm({ onSuccessCallback }: ExpenseFormProps) {
     },
   });
 
+  const currency = watch("currency");
+  const exchangeRate = watch("exchange_rate") || 1;
+  const rateType = watch("rate_type");
+  const amount = Number(watch("amount")) || 0;
+
   const onSubmit = (data: ExpenseFormValues) => {
+    const rate = Number(data.exchange_rate) || 1;
+    const amountNum = Number(data.amount);
+    const amountArs = convertToArs(amountNum, data.currency, rate);
+
     createExpense(
       {
         ...data,
-        amount: Number(data.amount),
+        amount: amountNum,
+        amount_ars: amountArs,
+        exchange_rate: rate,
         date: new Date(data.date).toISOString(),
-      },
+      } as any,
       {
         onSuccess: () => {
           toast.success("Gasto registrado con éxito");
@@ -66,6 +84,17 @@ export function ExpenseForm({ onSuccessCallback }: ExpenseFormProps) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+      {/* Selector de Moneda y Tipo de Cambio */}
+      <CurrencySelector
+        currency={currency}
+        onCurrencyChange={(c) => setValue("currency", c)}
+        exchangeRate={exchangeRate}
+        onExchangeRateChange={(r) => setValue("exchange_rate", r)}
+        rateType={rateType}
+        onRateTypeChange={(t) => setValue("rate_type", t)}
+        amount={amount}
+      />
+
       {/* Monto */}
       <FormField label="Monto" error={errors.amount?.message} required>
         <Controller
