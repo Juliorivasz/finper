@@ -55,8 +55,12 @@ export function useBalance() {
     if (expenses) {
       expenses.forEach(exp => {
         const expDate = parseLocalDate(exp.date);
+        const amountInArs = exp.amount_ars !== undefined && exp.amount_ars !== null 
+          ? Number(exp.amount_ars) 
+          : (Number(exp.amount) * (Number(exp.exchange_rate) || 1));
+
         if (expDate.getMonth() === currentMonth && expDate.getFullYear() === currentYear) {
-          gastosMes += exp.amount;
+          gastosMes += amountInArs;
         }
       });
     }
@@ -64,8 +68,12 @@ export function useBalance() {
     if (incomes) {
       incomes.forEach(inc => {
         const incDate = parseLocalDate(inc.date);
+        const amountInArs = inc.amount_ars !== undefined && inc.amount_ars !== null 
+          ? Number(inc.amount_ars) 
+          : (Number(inc.amount) * (Number(inc.exchange_rate) || 1));
+
         if (incDate.getMonth() === currentMonth && incDate.getFullYear() === currentYear) {
-          ingresosMes += inc.amount;
+          ingresosMes += amountInArs;
         }
       });
     }
@@ -75,11 +83,16 @@ export function useBalance() {
         if (d.debt_payments) {
           d.debt_payments.forEach(p => {
             const pDate = parseLocalDate(p.date);
+            const rate = Number(p.exchange_rate) || Number(d.exchange_rate) || 1;
+            const amountInArs = p.amount_ars !== undefined && p.amount_ars !== null 
+              ? Number(p.amount_ars) 
+              : (Number(p.amount) * rate);
+
             if (pDate.getMonth() === currentMonth && pDate.getFullYear() === currentYear) {
               if (d.type === 'payable') {
-                pagosEmitidosMes += p.amount;
+                pagosEmitidosMes += amountInArs;
               } else {
-                pagosRecibidosMes += p.amount;
+                pagosRecibidosMes += amountInArs;
               }
             }
           });
@@ -95,16 +108,33 @@ export function useBalance() {
     let totalPagosEmitidosHistorico = 0;
     let totalPagosRecibidosHistorico = 0;
 
-    if (expenses) expenses.forEach(e => totalGastosHistorico += e.amount);
-    if (incomes) incomes.forEach(i => totalIngresosHistorico += i.amount);
+    if (expenses) expenses.forEach(e => {
+      const amountInArs = e.amount_ars !== undefined && e.amount_ars !== null 
+        ? Number(e.amount_ars) 
+        : (Number(e.amount) * (Number(e.exchange_rate) || 1));
+      totalGastosHistorico += amountInArs;
+    });
+
+    if (incomes) incomes.forEach(i => {
+      const amountInArs = i.amount_ars !== undefined && i.amount_ars !== null 
+        ? Number(i.amount_ars) 
+        : (Number(i.amount) * (Number(i.exchange_rate) || 1));
+      totalIngresosHistorico += amountInArs;
+    });
+
     if (debts) {
       debts.forEach(d => {
         if (d.debt_payments) {
           d.debt_payments.forEach(p => {
+            const rate = Number(p.exchange_rate) || Number(d.exchange_rate) || 1;
+            const amountInArs = p.amount_ars !== undefined && p.amount_ars !== null 
+              ? Number(p.amount_ars) 
+              : (Number(p.amount) * rate);
+
             if (d.type === "payable") {
-              totalPagosEmitidosHistorico += p.amount;
+              totalPagosEmitidosHistorico += amountInArs;
             } else {
-              totalPagosRecibidosHistorico += p.amount;
+              totalPagosRecibidosHistorico += amountInArs;
             }
           });
         }

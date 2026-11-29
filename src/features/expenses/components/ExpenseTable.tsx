@@ -10,6 +10,7 @@ import {
   TableCell,
 } from "@/components/ui/table"
 import { formatCurrency, parseLocalDate } from "@/lib/utils"
+import { formatMoney } from "@/lib/currency/ratesService"
 
 interface ExpenseTableProps {
   expenses: any[]
@@ -58,8 +59,21 @@ export function ExpenseTable({
               <TableCell className="px-6 py-4 text-muted-foreground max-w-[200px] truncate">
                 {expense.description || "-"}
               </TableCell>
-              <TableCell className="px-6 py-4 font-bold text-right text-sm">
-                ${formatCurrency(expense.amount)}
+              <TableCell className="px-6 py-4 text-right">
+                {expense.currency && expense.currency !== "ARS" ? (
+                  <div className="flex flex-col items-end">
+                    <span className="font-bold text-foreground text-sm">
+                      {formatMoney(expense.amount, expense.currency)}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground font-normal">
+                      ≈ ${formatCurrency(expense.amount_ars ?? (expense.amount * (expense.exchange_rate || 1)))}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="font-bold text-foreground text-sm">
+                    ${formatCurrency(expense.amount)}
+                  </span>
+                )}
               </TableCell>
               <TableCell
                 className="px-6 py-4 text-center"

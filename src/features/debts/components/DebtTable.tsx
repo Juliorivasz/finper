@@ -14,6 +14,7 @@ import {
   TableCell 
 } from "@/components/ui/table";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency/ratesService";
 import { Debt } from "../types";
 import { getCardDisplayTitle, calculateInstallmentMetrics } from "../utils/debtCalculations";
 
@@ -127,15 +128,35 @@ export function DebtTable({
 
                 {/* 4. Monto Original */}
                 <TableCell className="px-6 py-4 text-muted-foreground text-right">
-                  ${formatCurrency(debt.amount)}
+                  {debt.currency && debt.currency !== "ARS" ? (
+                    <div className="flex flex-col items-end">
+                      <span className="font-medium text-foreground">{formatMoney(debt.amount, debt.currency)}</span>
+                      <span className="text-[11px] text-muted-foreground font-normal">
+                        ≈ ${formatCurrency(debt.amount_ars ?? (debt.amount * (debt.exchange_rate || 1)))}
+                      </span>
+                    </div>
+                  ) : (
+                    <span>${formatCurrency(debt.amount)}</span>
+                  )}
                 </TableCell>
 
                 {/* 5. Saldo Pendiente */}
                 <TableCell className="px-6 py-4 text-right">
                   <div className="flex flex-col items-end justify-center space-y-0.5">
-                    <span className="font-bold text-primary text-sm">
-                      ${formatCurrency(Math.max(0, debt.pending))}
-                    </span>
+                    {debt.currency && debt.currency !== "ARS" ? (
+                      <>
+                        <span className="font-bold text-primary text-sm">
+                          {formatMoney(Math.max(0, debt.pending), debt.currency)}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground font-normal">
+                          ≈ ${formatCurrency(Math.max(0, debt.pending) * (debt.exchange_rate || 1))}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="font-bold text-primary text-sm">
+                        ${formatCurrency(Math.max(0, debt.pending))}
+                      </span>
+                    )}
                     {debt.interestAmount > 0 && (
                       <span className="text-[11px] text-red-500 font-medium">
                         +${formatCurrency(debt.interestAmount)} mora

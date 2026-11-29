@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Search, X } from "lucide-react";
 import { useBalance } from "@/hooks/useBalance";
 import { parseLocalDate, formatCurrency } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency/ratesService";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -158,7 +159,20 @@ export function MovimientosList() {
                           isPositive ? "text-emerald-500" : "text-red-500"
                         }`}
                       >
-                        {isPositive ? "+" : "-"}${formatCurrency(mov.amount)}
+                        {mov.currency && mov.currency !== "ARS" ? (
+                          <div className="flex flex-col items-end">
+                            <span>
+                              {isPositive ? "+" : "-"}{formatMoney(mov.amount, mov.currency)}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground font-normal">
+                              ≈ ${formatCurrency(mov.amount_ars ?? (mov.amount * (mov.exchange_rate || 1)))}
+                            </span>
+                          </div>
+                        ) : (
+                          <span>
+                            {isPositive ? "+" : "-"}${formatCurrency(mov.amount)}
+                          </span>
+                        )}
                       </TableCell>
                     </TableRow>
                   );
@@ -192,13 +206,30 @@ export function MovimientosList() {
                         )}
                       </div>
                     </div>
-                    <span
-                      className={`font-bold whitespace-nowrap text-sm shrink-0 ${
-                        isPositive ? "text-emerald-500" : "text-red-500"
-                      }`}
-                    >
-                      {isPositive ? "+" : "-"}${formatCurrency(mov.amount)}
-                    </span>
+                    <div className="text-right shrink-0">
+                      {mov.currency && mov.currency !== "ARS" ? (
+                        <div className="flex flex-col items-end">
+                          <span
+                            className={`font-bold whitespace-nowrap text-sm ${
+                              isPositive ? "text-emerald-500" : "text-red-500"
+                            }`}
+                          >
+                            {isPositive ? "+" : "-"}{formatMoney(mov.amount, mov.currency)}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground font-normal">
+                            ≈ ${formatCurrency(mov.amount_ars ?? (mov.amount * (mov.exchange_rate || 1)))}
+                          </span>
+                        </div>
+                      ) : (
+                        <span
+                          className={`font-bold whitespace-nowrap text-sm ${
+                            isPositive ? "text-emerald-500" : "text-red-500"
+                          }`}
+                        >
+                          {isPositive ? "+" : "-"}${formatCurrency(mov.amount)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <span className="text-[11px] text-muted-foreground pl-4.5">
                     {parseLocalDate(mov.date).toLocaleDateString()}

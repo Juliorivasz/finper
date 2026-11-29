@@ -15,6 +15,7 @@ import { OverdueAlertBanner } from "./OverdueAlertBanner";
 import { DashboardHeroBalance } from "./DashboardHeroBalance";
 import { DashboardMetricCards } from "./DashboardMetricCards";
 import { DashboardRecentMovements } from "./DashboardRecentMovements";
+import { CurrencyToggle } from "@/components/layout/CurrencyToggle";
 
 export function DashboardContent() {
   const { data: incomes, isLoading: isIncomesLoading } = useGetIncomes();
@@ -99,9 +100,15 @@ export function DashboardContent() {
   return (
     <div className="max-w-6xl mx-auto space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
       {/* Encabezado */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Resumen General</h1>
-        <p className="text-sm text-muted-foreground">Aquí tienes un vistazo rápido a tus finanzas de este mes.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Resumen General</h1>
+          <p className="text-sm text-muted-foreground">Aquí tienes un vistazo rápido a tus finanzas de este mes.</p>
+        </div>
+        <div className="flex items-center gap-2 self-start sm:self-auto bg-card border border-border rounded-xl px-3 py-1.5 shadow-2xs">
+          <span className="text-xs text-muted-foreground font-medium">Moneda:</span>
+          <CurrencyToggle />
+        </div>
       </div>
 
       {/* Alerta de Deudas Vencidas */}

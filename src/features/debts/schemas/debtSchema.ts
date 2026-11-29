@@ -8,6 +8,10 @@ export const debtSchema = z.object({
   amount: z.number({
     error: "El monto es obligatorio",
   }).positive("El monto debe ser mayor a 0"),
+  currency: z.enum(["ARS", "USD", "USDT", "USDC"] as const).optional(),
+  exchange_rate: z.number().positive().optional(),
+  rate_type: z.string().optional(),
+  amount_ars: z.number().optional(),
   description: z.string().min(1, "La descripción es obligatoria"),
   due_date: z.string().optional().nullable(),
   interest_rate: z.number().min(0, "La tasa no puede ser negativa").max(1000).optional().nullable(),

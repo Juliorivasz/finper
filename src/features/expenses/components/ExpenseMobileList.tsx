@@ -2,6 +2,7 @@ import { Trash2, Repeat } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { formatCurrency, parseLocalDate } from "@/lib/utils"
+import { formatMoney } from "@/lib/currency/ratesService"
 
 interface ExpenseMobileListProps {
   expenses: any[]
@@ -41,9 +42,22 @@ export function ExpenseMobileList({
                 </span>
               )}
             </div>
-            <span className="font-bold text-foreground whitespace-nowrap text-right">
-              ${formatCurrency(expense.amount)}
-            </span>
+            <div className="text-right shrink-0">
+              {expense.currency && expense.currency !== "ARS" ? (
+                <div className="flex flex-col items-end">
+                  <span className="font-bold text-foreground whitespace-nowrap">
+                    {formatMoney(expense.amount, expense.currency)}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground font-normal">
+                    ≈ ${formatCurrency(expense.amount_ars ?? (expense.amount * (expense.exchange_rate || 1)))}
+                  </span>
+                </div>
+              ) : (
+                <span className="font-bold text-foreground whitespace-nowrap">
+                  ${formatCurrency(expense.amount)}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex justify-between items-center mt-1">
