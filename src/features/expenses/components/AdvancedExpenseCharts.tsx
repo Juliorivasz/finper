@@ -14,6 +14,10 @@ import { es } from "date-fns/locale";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid } from "recharts";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
 import { DonutChart } from "@/components/ui/DonutChart";
+import { calculateExpenseAverages } from "../utils/expenseCalculations";
+import { useCurrencyStore } from "@/lib/currency/useCurrencyStore";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getDisplayAmount } from "@/lib/currency/ratesService";
 
 export function AdvancedExpenseCharts() {
   const { data: expenses, isLoading } = useGetExpenses();
@@ -27,6 +31,9 @@ export function AdvancedExpenseCharts() {
     };
   });
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const { displayCurrency } = useCurrencyStore();
+  const { rates } = useExchangeRates();
+  const blueRate = rates?.blue || 1350;
 
   const categories = useMemo(() => {
     if (!expenses) return [];
@@ -99,6 +106,12 @@ export function AdvancedExpenseCharts() {
     });
   }, [expenses, dateRange, categoryFilter]);
 
+  // Cálculo de promedios de gasto (mensual, semanal, diario y por compra)
+  const metrics = useMemo(
+    () => calculateExpenseAverages(filteredExpenses, dateRange),
+    [filteredExpenses, dateRange]
+  );
+
   // Datos para el gráfico de tiempo (Línea) ordenados cronológicamente
   const timeData = useMemo(() => {
     if (filteredExpenses.length === 0) return [];
@@ -119,12 +132,17 @@ export function AdvancedExpenseCharts() {
       const key = isDaily
         ? d.toLocaleDateString("es-AR", { day: '2-digit', month: '2-digit' })
         : d.toLocaleDateString("es-AR", { month: 'short', year: 'numeric' });
-      grouped[key] = (grouped[key] || 0) + exp.amount;
+      const valArs =
+        exp.amount_ars !== undefined && exp.amount_ars !== null
+          ? Number(exp.amount_ars)
+          : Number(exp.amount) * (Number(exp.exchange_rate) || 1);
+      const disp = getDisplayAmount(valArs, displayCurrency, blueRate).amount;
+      grouped[key] = (grouped[key] || 0) + disp;
     });
 
     return Object.entries(grouped)
       .map(([date, amount]) => ({ date, amount }));
-  }, [filteredExpenses]);
+  }, [filteredExpenses, displayCurrency, blueRate]);
 
   // Datos para el gráfico de torta (Distribución de categorías)
   const categoryData = useMemo(() => {
@@ -133,22 +151,26 @@ export function AdvancedExpenseCharts() {
     const grouped: Record<string, number> = {};
     filteredExpenses.forEach(exp => {
       const cat = (exp as any).categories?.name || "General";
-      grouped[cat] = (grouped[cat] || 0) + exp.amount;
+      const valArs =
+        exp.amount_ars !== undefined && exp.amount_ars !== null
+          ? Number(exp.amount_ars)
+          : Number(exp.amount) * (Number(exp.exchange_rate) || 1);
+      const disp = getDisplayAmount(valArs, displayCurrency, blueRate).amount;
+      grouped[cat] = (grouped[cat] || 0) + disp;
     });
 
     return Object.entries(grouped)
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
-  }, [filteredExpenses, categoryFilter]);
+  }, [filteredExpenses, categoryFilter, displayCurrency, blueRate]);
 
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Cargando gráficos...</div>;
 
   return (
     <div className="space-y-6">
-      {/* Filtros */}
-      <Card className="p-4 bg-card border-border">
-        <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
-          <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center w-full lg:w-auto flex-wrap">
+      {/* Filtros y Métricas */}
+      <Card className="p-4 bg-card border-border space-y-4">
+        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center w-full flex-wrap">
             {/* Selector de Periodo */}
             <div className="w-full sm:w-44 space-y-1">
               <Label className="text-xs text-muted-foreground">Periodo</Label>
@@ -238,17 +260,74 @@ export function AdvancedExpenseCharts() {
             )}
           </div>
           
-          {/* Métrica Total */}
-          <div className="flex flex-col sm:items-end w-full lg:w-auto pt-2 lg:pt-0 border-t lg:border-t-0 border-border">
-            <span className="text-xs font-medium text-muted-foreground block">Total del Periodo</span>
-            <span className="text-2xl font-bold text-red-500">
-              ${formatCurrency(filteredExpenses.reduce((acc, curr) => acc + curr.amount, 0))}
-            </span>
-            <span className="text-[11px] text-muted-foreground">
-              {filteredExpenses.length} registro(s)
-            </span>
-          </div>
-        </div>
+          {/* Métricas del Periodo con Promedios */}
+          {(() => {
+            const currSym = displayCurrency === "USD" ? "US$ " : "$";
+            const totalDisp = getDisplayAmount(metrics.total, displayCurrency, blueRate);
+            const monthlyDisp = getDisplayAmount(metrics.monthlyAverage, displayCurrency, blueRate);
+            const weeklyDisp = getDisplayAmount(metrics.weeklyAverage, displayCurrency, blueRate);
+            const dailyDisp = getDisplayAmount(metrics.dailyAverage, displayCurrency, blueRate);
+            const ticketDisp = getDisplayAmount(metrics.averagePerTransaction, displayCurrency, blueRate);
+
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 w-full pt-3 border-t border-border">
+                {/* 1. Total Periodo */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg min-w-0">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate">Total Periodo</span>
+                  <span className="text-lg sm:text-xl font-bold text-red-500 truncate">
+                    {currSym}{formatCurrency(totalDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground truncate">
+                    {metrics.count} compra(s)
+                  </span>
+                </div>
+
+                {/* 2. Promedio Mensual */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3 min-w-0">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate">Prom. Mensual</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground truncate">
+                    {currSym}{formatCurrency(monthlyDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground truncate">
+                    Costo vida (~{metrics.monthsCount}m)
+                  </span>
+                </div>
+
+                {/* 3. Promedio Semanal */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3 min-w-0">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate">Prom. Semanal</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground truncate">
+                    {currSym}{formatCurrency(weeklyDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground truncate">
+                    Ritmo (~{metrics.weeksCount}s)
+                  </span>
+                </div>
+
+                {/* 4. Promedio Diario */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3 min-w-0">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate">Prom. Diario</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground truncate">
+                    {currSym}{formatCurrency(dailyDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground truncate">
+                    Por día ({metrics.daysCount}d)
+                  </span>
+                </div>
+
+                {/* 5. Por Compra (Ticket) */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3 col-span-2 sm:col-span-1 min-w-0">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate">Ticket Prom.</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground truncate">
+                    {currSym}{formatCurrency(ticketDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground truncate">
+                    Por compra
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
       </Card>
 
       {/* Gráficos */}
@@ -265,9 +344,9 @@ export function AdvancedExpenseCharts() {
                 <LineChart data={timeData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#333" vertical={false} />
                   <XAxis dataKey="date" stroke="#888" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(val) => `$${val >= 1000 ? (val/1000).toFixed(1)+'k' : val}`} />
+                  <YAxis stroke="#888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(val) => `${displayCurrency === "USD" ? "US$" : "$"}${val >= 1000 ? (val/1000).toFixed(1)+'k' : val}`} />
                   <Tooltip 
-                    formatter={(value: any) => [`$${formatCurrency(value)}`, "Total"]}
+                    formatter={(value: any) => [`${displayCurrency === "USD" ? "US$ " : "$"}${formatCurrency(value)}`, "Total"]}
                     contentStyle={{ backgroundColor: "#171717", border: "1px solid #333", borderRadius: "8px" }} itemStyle={{ color: "#fff" }} labelStyle={{ color: "#a1a1aa" }}
                   />
                   <Line type="monotone" dataKey="amount" stroke="#ef4444" strokeWidth={3} dot={{ r: 4, fill: "#ef4444" }} activeDot={{ r: 6 }} />

@@ -24,7 +24,7 @@ export function IncomeSummaryCard({
   const blueRate = rates?.blue || 1350;
 
   const rawTotal = isFiltered && rangeMetrics ? rangeMetrics.total : ingresosMes;
-  const showAverages = isFiltered && rangeMetrics && rangeMetrics.count > 0;
+  const showAverages = rangeMetrics && rangeMetrics.count > 0;
 
   const total = getDisplayAmount(rawTotal, displayCurrency, blueRate);
   const monthlyAvg = getDisplayAmount(rangeMetrics?.monthlyAverage || 0, displayCurrency, blueRate);

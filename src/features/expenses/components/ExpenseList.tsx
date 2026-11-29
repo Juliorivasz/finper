@@ -14,6 +14,7 @@ import { ExpenseTable } from "./ExpenseTable";
 import { ExpenseMobileList } from "./ExpenseMobileList";
 import { ExpenseDetailDialog } from "./ExpenseDetailDialog";
 import { ExpenseDeleteDialog } from "./ExpenseDeleteDialog";
+import { calculateExpenseAverages } from "../utils/expenseCalculations";
 
 const ITEMS_PER_PAGE = 8;
 
@@ -71,6 +72,12 @@ export function ExpenseList() {
     });
   }, [expenses, searchTerm, dateRange]);
 
+  const isFiltered = Boolean(dateRange.from || dateRange.to);
+  const rangeMetrics = useMemo(
+    () => calculateExpenseAverages(filteredExpenses, dateRange),
+    [filteredExpenses, dateRange]
+  );
+
   const totalPages = Math.max(1, Math.ceil(filteredExpenses.length / ITEMS_PER_PAGE));
   const paginatedExpenses = useMemo(() => {
     return filteredExpenses.slice(
@@ -108,6 +115,8 @@ export function ExpenseList() {
         gastosMes={gastosMes}
         balanceTotal={balanceTotal}
         isBalanceLoading={isBalanceLoading}
+        isFiltered={isFiltered}
+        rangeMetrics={rangeMetrics}
       />
 
       {/* Diálogos */}

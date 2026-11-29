@@ -8,7 +8,9 @@ import { Pagination } from "@/components/ui/pagination";
 import { parseLocalDate, calculateOverdueInterest } from "@/lib/utils";
 import { useGetDebts, useDeleteDebt, Debt } from "../hooks/useDebts";
 import { calculateInstallmentMetrics } from "../utils/debtCalculations";
+import { calculateDebtVelocityAndAverages } from "../utils/debtAveragesCalculations";
 import { DebtSummaryCards } from "./DebtSummaryCards";
+import { DebtVelocityPanel } from "./DebtVelocityPanel";
 import { DebtFilterBar } from "./DebtFilterBar";
 import { DebtTable, ProcessedDebt } from "./DebtTable";
 import { DebtMobileList } from "./DebtMobileList";
@@ -118,17 +120,30 @@ export function DebtList() {
     return result;
   }, [processedDebts, typeFilter, modalityFilter, searchTerm, sortBy]);
 
-  // Totales
+  // Totales homogeneizados en ARS
   const { porPagar, porCobrar } = useMemo(() => {
     return processedDebts.reduce(
       (acc, debt) => {
-        if (debt.type === "payable") acc.porPagar += debt.pending;
-        else acc.porCobrar += debt.pending;
+        const rate = Number(debt.exchange_rate) || 1;
+        const pendingArs = debt.currency && debt.currency !== "ARS" ? debt.pending * rate : debt.pending;
+        if (debt.type === "payable") acc.porPagar += pendingArs;
+        else acc.porCobrar += pendingArs;
         return acc;
       },
       { porPagar: 0, porCobrar: 0 }
     );
   }, [processedDebts]);
+
+  // Métricas granulares de endeudamiento, frecuencia y carga de cuotas
+  const velocityMetrics = useMemo(() => {
+    const scope =
+      typeFilter === "receivable"
+        ? "receivable"
+        : typeFilter === "payable"
+        ? "payable"
+        : "all";
+    return calculateDebtVelocityAndAverages(debts || [], { typeFilter: scope });
+  }, [debts, typeFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedDebts.length / ITEMS_PER_PAGE));
   const paginatedDebts = useMemo(() => {
@@ -208,6 +223,12 @@ export function DebtList() {
 
       {/* Tarjetas KPI */}
       <DebtSummaryCards porPagar={porPagar} porCobrar={porCobrar} />
+
+      {/* Ritmo de Endeudamiento, Frecuencia y Cuotas */}
+      <DebtVelocityPanel
+        metrics={velocityMetrics}
+        scopeLabel={typeFilter === "receivable" ? "Cuentas por cobrar" : "Compromisos por pagar"}
+      />
 
       {/* Filtros */}
       <DebtFilterBar
