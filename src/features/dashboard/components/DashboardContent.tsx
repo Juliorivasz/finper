@@ -14,6 +14,7 @@ import { DebtChart } from "./DebtChart";
 import { OverdueAlertBanner } from "./OverdueAlertBanner";
 import { DashboardHeroBalance } from "./DashboardHeroBalance";
 import { DashboardMetricCards } from "./DashboardMetricCards";
+import { DashboardGlobalAveragesCard } from "./DashboardGlobalAveragesCard";
 import { DashboardRecentMovements } from "./DashboardRecentMovements";
 import { CurrencyToggle } from "@/components/layout/CurrencyToggle";
 
@@ -60,11 +61,16 @@ export function DashboardContent() {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
     pendientes.forEach((d) => {
-      const pagado = d.debt_payments?.reduce((sum, p) => sum + p.amount, 0) || 0;
-      const restante = d.amount - pagado;
+      const pagado =
+        d.debt_payments
+          ?.filter((p) => p.movement_type !== "charge")
+          .reduce((sum, p) => sum + Number(p.amount), 0) || 0;
+      const restante = Math.max(0, Number(d.amount) - pagado);
+      const rate = Number(d.exchange_rate) || 1;
+      const restanteArs = d.currency && d.currency !== "ARS" ? restante * rate : restante;
 
       if (restante > 0) {
-        totalPendiente += restante;
+        totalPendiente += restanteArs;
         entidades++;
 
         if (d.due_date) {
@@ -128,6 +134,14 @@ export function DashboardContent() {
         isLoadingIncomes={isIncomesLoading}
         isLoadingExpenses={isExpensesLoading}
         isLoadingDebts={isDebtsLoading}
+      />
+
+      {/* Pulso Financiero Global (Promedio consolidado de Ingresos vs Gastos vs Deudas) */}
+      <DashboardGlobalAveragesCard
+        incomes={incomes || []}
+        expenses={expenses || []}
+        debts={debts || []}
+        isLoading={isIncomesLoading || isExpensesLoading || isDebtsLoading}
       />
 
       {/* Gráficos y Últimos Movimientos */}
