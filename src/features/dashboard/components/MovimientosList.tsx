@@ -43,8 +43,10 @@ export function MovimientosList() {
       let matchFilter = true;
       if (filterType === "income")
         matchFilter = mov.movType === "income" || mov.movType === "debt_collect";
-      if (filterType === "expense") matchFilter = mov.movType === "expense";
-      if (filterType === "debt") matchFilter = mov.movType === "debt_pay";
+      if (filterType === "expense")
+        matchFilter = mov.movType === "expense" || mov.movType === "debt_charge";
+      if (filterType === "debt")
+        matchFilter = mov.movType === "debt_pay" || mov.movType === "debt_charge";
 
       return matchSearch && matchFilter;
     });
