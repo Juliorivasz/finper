@@ -7,8 +7,10 @@ import {
   calculateDebtSnapshotAtDate,
   generateDebtTimeSeries,
 } from "../utils/debtTimelineCalculations";
+import { calculateDebtVelocityAndAverages } from "../utils/debtAveragesCalculations";
 import { DebtChartsFilterBar } from "./DebtChartsFilterBar";
 import { DebtBalanceMetricsCard } from "./DebtBalanceMetricsCard";
+import { DebtVelocityPanel } from "./DebtVelocityPanel";
 import { DebtEvolutionChart } from "./DebtEvolutionChart";
 import { DebtEntityBarChart } from "./DebtEntityBarChart";
 import { DebtLiquidationDonutChart } from "./DebtLiquidationDonutChart";
@@ -55,6 +57,32 @@ export function AdvancedDebtCharts() {
     return generateDebtTimeSeries(debts, typeFilter, statusFilter, rangeFilter);
   }, [debts, typeFilter, statusFilter, rangeFilter]);
 
+  // Métricas de velocidad, frecuencia y promedios según rango seleccionado
+  const velocityMetrics = useMemo(() => {
+    if (!debts) return calculateDebtVelocityAndAverages([]);
+    let from: Date | undefined = undefined;
+    const to = new Date(cutoffDate);
+    to.setHours(23, 59, 59, 999);
+
+    if (rangeFilter === "30d") {
+      from = new Date(to);
+      from.setDate(from.getDate() - 29);
+      from.setHours(0, 0, 0, 0);
+    } else if (rangeFilter === "90d") {
+      from = new Date(to);
+      from.setDate(from.getDate() - 89);
+      from.setHours(0, 0, 0, 0);
+    } else if (rangeFilter === "this_year") {
+      from = new Date(to.getFullYear(), 0, 1);
+      from.setHours(0, 0, 0, 0);
+    }
+
+    return calculateDebtVelocityAndAverages(debts, {
+      typeFilter,
+      dateRange: from ? { from, to } : undefined,
+    });
+  }, [debts, typeFilter, rangeFilter, cutoffDate]);
+
   if (isLoading) {
     return (
       <div className="p-12 text-center text-muted-foreground animate-pulse text-sm">
@@ -85,6 +113,22 @@ export function AdvancedDebtCharts() {
         cutoffDateStr={cutoffDateStr}
         isTodayCutoff={isTodayCutoff}
         typeFilter={typeFilter}
+      />
+
+      {/* 2.5 Ritmo, Frecuencia y Promedio Comparativo de Endeudamiento */}
+      <DebtVelocityPanel
+        metrics={velocityMetrics}
+        scopeLabel={
+          typeFilter === "receivable"
+            ? "Cuentas por cobrar"
+            : rangeFilter === "30d"
+            ? "Últimos 30 días"
+            : rangeFilter === "90d"
+            ? "Últimos 90 días"
+            : rangeFilter === "this_year"
+            ? "Este año"
+            : "Histórico completo"
+        }
       />
 
       {/* 3. Gráfico Interactivo de Evolución Temporal */}

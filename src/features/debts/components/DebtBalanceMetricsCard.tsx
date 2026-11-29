@@ -4,6 +4,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { DebtSnapshot } from "../utils/debtTimelineCalculations";
 import { formatCurrency } from "@/lib/utils";
+import { useCurrencyStore } from "@/lib/currency/useCurrencyStore";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getDisplayAmount } from "@/lib/currency/ratesService";
 import { CheckCircle2, Clock, DollarSign, History } from "lucide-react";
 
 interface DebtBalanceMetricsCardProps {
@@ -19,6 +22,17 @@ export function DebtBalanceMetricsCard({
   isTodayCutoff,
   typeFilter,
 }: DebtBalanceMetricsCardProps) {
+  const { displayCurrency } = useCurrencyStore();
+  const { rates } = useExchangeRates();
+  const blueRate = rates?.blue || 1350;
+  const currSym = displayCurrency === "USD" ? "US$ " : "$";
+
+  const origDisp = getDisplayAmount(snapshot.totalOriginal, displayCurrency, blueRate);
+  const paidDisp = getDisplayAmount(snapshot.totalPaid, displayCurrency, blueRate);
+  const pendingDisp = getDisplayAmount(snapshot.totalPending, displayCurrency, blueRate);
+  const pagarDisp = getDisplayAmount(snapshot.totalPagar, displayCurrency, blueRate);
+  const cobrarDisp = getDisplayAmount(snapshot.totalCobrar, displayCurrency, blueRate);
+
   const formattedCutoff = new Date(cutoffDateStr + "T00:00:00").toLocaleDateString("es-AR", {
     day: "numeric",
     month: "long",
@@ -62,7 +76,7 @@ export function DebtBalanceMetricsCard({
               <DollarSign className="w-4 h-4" />
             </div>
             <div className="text-2xl font-bold text-foreground">
-              ${formatCurrency(snapshot.totalOriginal)}
+              {currSym}{formatCurrency(origDisp.amount)}
             </div>
             <div className="text-xs text-muted-foreground">
               {snapshot.items.length} compromiso(s) registrado(s)
@@ -81,7 +95,7 @@ export function DebtBalanceMetricsCard({
               </Badge>
             </div>
             <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-              ${formatCurrency(snapshot.totalPaid)}
+              {currSym}{formatCurrency(paidDisp.amount)}
             </div>
             {/* Barra de progreso */}
             <div className="w-full bg-emerald-950/30 rounded-full h-2 overflow-hidden">
@@ -104,7 +118,7 @@ export function DebtBalanceMetricsCard({
               </Badge>
             </div>
             <div className="text-2xl font-bold text-red-600 dark:text-red-400">
-              ${formatCurrency(snapshot.totalPending)}
+              {currSym}{formatCurrency(pendingDisp.amount)}
             </div>
             {/* Barra de progreso */}
             <div className="w-full bg-red-950/30 rounded-full h-2 overflow-hidden">
@@ -122,11 +136,11 @@ export function DebtBalanceMetricsCard({
             <div className="flex items-center gap-6">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                <span>Por pagar a otros: <strong className="text-foreground">${formatCurrency(snapshot.totalPagar)}</strong></span>
+                <span>Por pagar a otros: <strong className="text-foreground">{currSym}{formatCurrency(pagarDisp.amount)}</strong></span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <span>Por cobrar a otros: <strong className="text-foreground">${formatCurrency(snapshot.totalCobrar)}</strong></span>
+                <span>Por cobrar a otros: <strong className="text-foreground">{currSym}{formatCurrency(cobrarDisp.amount)}</strong></span>
               </div>
             </div>
             <span className="italic">
