@@ -15,6 +15,9 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianG
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
 import { DonutChart } from "@/components/ui/DonutChart";
 import { calculateIncomeAverages } from "../utils/incomeCalculations";
+import { useCurrencyStore } from "@/lib/currency/useCurrencyStore";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getDisplayAmount } from "@/lib/currency/ratesService";
 
 export function AdvancedIncomeCharts() {
   const { data: incomes, isLoading } = useGetIncomes();
@@ -28,6 +31,9 @@ export function AdvancedIncomeCharts() {
     };
   });
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const { displayCurrency } = useCurrencyStore();
+  const { rates } = useExchangeRates();
+  const blueRate = rates?.blue || 1350;
 
   const categories = useMemo(() => {
     if (!incomes) return [];
@@ -246,37 +252,73 @@ export function AdvancedIncomeCharts() {
           </div>
           
           {/* Métricas del Periodo con Promedios */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full lg:w-auto pt-3 lg:pt-0 border-t lg:border-t-0 border-border">
-            <div className="flex flex-col sm:items-end bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg">
-              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Total Periodo</span>
-              <span className="text-xl sm:text-2xl font-bold text-emerald-500">
-                ${formatCurrency(metrics.total)}
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                {metrics.count} cobro(s)
-              </span>
-            </div>
+          {(() => {
+            const currSym = displayCurrency === "USD" ? "US$ " : "$";
+            const totalDisp = getDisplayAmount(metrics.total, displayCurrency, blueRate);
+            const monthlyDisp = getDisplayAmount(metrics.monthlyAverage, displayCurrency, blueRate);
+            const weeklyDisp = getDisplayAmount(metrics.weeklyAverage, displayCurrency, blueRate);
+            const dailyDisp = getDisplayAmount(metrics.dailyAverage, displayCurrency, blueRate);
+            const ticketDisp = getDisplayAmount(metrics.averagePerTransaction, displayCurrency, blueRate);
 
-            <div className="flex flex-col sm:items-end bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3">
-              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Promedio Mensual</span>
-              <span className="text-xl sm:text-2xl font-bold text-foreground">
-                ${formatCurrency(metrics.monthlyAverage)}
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                Salario prom. (~{metrics.monthsCount}m)
-              </span>
-            </div>
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 w-full pt-3 lg:pt-0 border-t lg:border-t-0 border-border">
+                {/* 1. Total Periodo */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Total Periodo</span>
+                  <span className="text-lg sm:text-xl font-bold text-emerald-500">
+                    {currSym}{formatCurrency(totalDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {metrics.count} cobro(s)
+                  </span>
+                </div>
 
-            <div className="flex flex-col sm:items-end bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3">
-              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Por Cobro</span>
-              <span className="text-xl sm:text-2xl font-bold text-foreground">
-                ${formatCurrency(metrics.averagePerTransaction)}
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                Ticket promedio
-              </span>
-            </div>
-          </div>
+                {/* 2. Promedio Mensual */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Prom. Mensual</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground">
+                    {currSym}{formatCurrency(monthlyDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    Salario (~{metrics.monthsCount}m)
+                  </span>
+                </div>
+
+                {/* 3. Promedio Semanal */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Prom. Semanal</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground">
+                    {currSym}{formatCurrency(weeklyDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    Ritmo (~{metrics.weeksCount}s)
+                  </span>
+                </div>
+
+                {/* 4. Promedio Diario */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Prom. Diario</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground">
+                    {currSym}{formatCurrency(dailyDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    Por día ({metrics.daysCount}d)
+                  </span>
+                </div>
+
+                {/* 5. Por Cobro (Ticket) */}
+                <div className="flex flex-col bg-muted/20 sm:bg-transparent p-2.5 sm:p-0 rounded-lg sm:border-l sm:border-border sm:pl-3 col-span-2 sm:col-span-1">
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Por Cobro</span>
+                  <span className="text-lg sm:text-xl font-bold text-foreground">
+                    {currSym}{formatCurrency(ticketDisp.amount)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    Ticket promedio
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </Card>
 

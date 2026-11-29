@@ -31,7 +31,22 @@ export function useBalance() {
       debts.forEach(d => {
         if (d.debt_payments) {
           d.debt_payments.forEach(p => {
-             allMovimientos.push({ ...p, movType: d.type === 'payable' ? 'debt_pay' : 'debt_collect', movName: d.type === 'payable' ? 'Abono emitido' : 'Abono recibido', description: d.description });
+            const isCharge = p.movement_type === 'charge';
+            if (isCharge) {
+              allMovimientos.push({
+                ...p,
+                movType: 'debt_charge',
+                movName: 'Consumo / Cargo',
+                description: p.description || d.description,
+              });
+            } else {
+              allMovimientos.push({
+                ...p,
+                movType: d.type === 'payable' ? 'debt_pay' : 'debt_collect',
+                movName: d.type === 'payable' ? 'Abono emitido' : 'Abono recibido',
+                description: p.description || d.description,
+              });
+            }
           });
         }
       });
@@ -82,6 +97,9 @@ export function useBalance() {
       debts.forEach(d => {
         if (d.debt_payments) {
           d.debt_payments.forEach(p => {
+            // Los cargos a tarjeta de crédito aumentan la deuda pendiente, NO descuentan saldo en efectivo
+            if (p.movement_type === 'charge') return;
+
             const pDate = parseLocalDate(p.date);
             const rate = Number(p.exchange_rate) || Number(d.exchange_rate) || 1;
             const amountInArs = p.amount_ars !== undefined && p.amount_ars !== null 
@@ -126,6 +144,9 @@ export function useBalance() {
       debts.forEach(d => {
         if (d.debt_payments) {
           d.debt_payments.forEach(p => {
+            // Los cargos a tarjeta de crédito aumentan la deuda pendiente, NO descuentan saldo en efectivo
+            if (p.movement_type === 'charge') return;
+
             const rate = Number(p.exchange_rate) || Number(d.exchange_rate) || 1;
             const amountInArs = p.amount_ars !== undefined && p.amount_ars !== null 
               ? Number(p.amount_ars) 
