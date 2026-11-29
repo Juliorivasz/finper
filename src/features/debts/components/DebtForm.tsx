@@ -15,6 +15,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { AnimatedAmountInput } from "@/components/ui/animated-amount-input";
 import { CARD_BRANDS, POPULAR_BANKS, INSTALLMENT_PRESETS } from "../constants/banksAndBrands";
+import { CurrencySelector } from "@/components/ui/currency-selector";
+import { convertToArs } from "@/lib/currency/ratesService";
+import { Currency, RateSource } from "@/lib/currency/types";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -33,6 +36,7 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
     register,
     handleSubmit,
     control,
+    watch,
     setValue,
     reset,
     formState: { errors },
@@ -42,6 +46,9 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
       modality: "simple",
       type: "payable",
       amount: "" as unknown as number,
+      currency: "ARS",
+      exchange_rate: 1,
+      rate_type: "ars",
       description: "",
       due_date: "",
       interest_rate: "" as unknown as number,
@@ -49,6 +56,11 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
       allows_capital_amortization: false,
     },
   });
+
+  const currency = watch("currency") as Currency;
+  const exchangeRate = watch("exchange_rate") || 1;
+  const rateType = watch("rate_type") as RateSource;
+  const amount = Number(watch("amount")) || 0;
 
   const handleModalityChange = (mod: DebtModality) => {
     setSelectedModality(mod);
@@ -73,10 +85,18 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
   };
 
   const onSubmit = (data: DebtFormValues) => {
+    const rate = Number(data.exchange_rate) || 1;
+    const amountNum = Number(data.amount);
+    const amountArs = convertToArs(amountNum, (data.currency || "ARS") as Currency, rate);
+
     createDebt(
       {
         ...data,
-        amount: Number(data.amount),
+        amount: amountNum,
+        amount_ars: amountArs,
+        currency: (data.currency || "ARS") as Currency,
+        exchange_rate: rate,
+        rate_type: data.rate_type || "ars",
         due_date: data.due_date ? new Date(data.due_date).toISOString() : undefined,
         interest_rate: data.interest_rate ? Number(data.interest_rate) : null,
         installments_total: Number(data.installments_total) || 1,
@@ -98,6 +118,17 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-2.5">
       {/* 1. Selector de Modalidad (1 sola fila compacta) */}
       <DebtModalitySelector selectedModality={selectedModality} onSelect={handleModalityChange} />
+
+      {/* Selector de Moneda y Tipo de Cambio */}
+      <CurrencySelector
+        currency={currency}
+        onCurrencyChange={(c) => setValue("currency", c)}
+        exchangeRate={exchangeRate}
+        onExchangeRateChange={(r) => setValue("exchange_rate", r)}
+        rateType={rateType}
+        onRateTypeChange={(t) => setValue("rate_type", t)}
+        amount={amount}
+      />
 
       {/* 2. Monto Principal */}
       <FormField label="Monto" error={errors.amount?.message} required>

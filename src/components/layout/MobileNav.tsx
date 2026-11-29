@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CurrencyToggle } from "@/components/layout/CurrencyToggle";
 
 export function MobileNav() {
   const pathname = usePathname();
@@ -36,36 +37,43 @@ export function MobileNav() {
           </span>
         </div>
 
-        {user ? (
-          <Popover>
-            <PopoverTrigger asChild>
-              <button 
-                className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary border border-primary/20 cursor-pointer"
-                aria-label="Perfil de usuario"
-              >
-                <UserIcon className="w-4 h-4" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 p-2 z-[60]">
-              <div className="flex flex-col space-y-1 p-2 border-b border-border mb-2">
-                <p className="text-sm font-medium text-foreground">{user.user_metadata?.full_name || "Usuario"}</p>
-                <p className="text-xs text-muted-foreground truncate">{user.email}</p>
-              </div>
-              <button
-                onClick={logout}
-                disabled={isLoggingOut}
-                className="flex items-center gap-2 px-2 py-2 w-full text-left text-sm text-red-500 hover:bg-red-500/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isLoggingOut ? (
-                  <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <LogOut className="w-4 h-4" />
-                )}
-                <span>{isLoggingOut ? "Cerrando..." : "Cerrar sesión"}</span>
-              </button>
-            </PopoverContent>
-          </Popover>
-        ) : (
+        <div>
+          {user ? (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button 
+                  className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary border border-primary/20 cursor-pointer"
+                  aria-label="Perfil de usuario"
+                >
+                  <UserIcon className="w-4 h-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-60 p-2 z-[60]">
+                <div className="flex flex-col space-y-1 p-2 border-b border-border mb-2">
+                  <p className="text-sm font-medium text-foreground">{user.user_metadata?.full_name || "Usuario"}</p>
+                  <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                </div>
+
+                {/* Moneda Principal en perfil */}
+                <div className="flex items-center justify-between px-2 py-2 mb-2 bg-muted/40 rounded-lg border border-border/50">
+                  <span className="text-xs font-medium text-foreground">Moneda</span>
+                  <CurrencyToggle />
+                </div>
+                <button
+                  onClick={logout}
+                  disabled={isLoggingOut}
+                  className="flex items-center gap-2 px-2 py-2 w-full text-left text-sm text-red-500 hover:bg-red-500/10 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {isLoggingOut ? (
+                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <LogOut className="w-4 h-4" />
+                  )}
+                  <span>{isLoggingOut ? "Cerrando..." : "Cerrar sesión"}</span>
+                </button>
+              </PopoverContent>
+            </Popover>
+          ) : (
           <button
             onClick={logout}
             disabled={isLoggingOut}
@@ -79,6 +87,7 @@ export function MobileNav() {
             )}
           </button>
         )}
+        </div>
       </header>
 
       {/* Mobile Bottom Navigation (4 Core Buttons) */}
@@ -163,6 +172,15 @@ export function MobileNav() {
                 </div>
                 <span className="font-semibold text-foreground">Movimientos</span>
               </Link>
+            </div>
+
+            {/* Moneda Principal en Drawer */}
+            <div className="mt-5 p-4 rounded-2xl bg-muted/30 border border-border flex items-center justify-between">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Moneda Principal</p>
+                <p className="text-xs text-muted-foreground">Cambia la divisa en toda la app</p>
+              </div>
+              <CurrencyToggle />
             </div>
           </div>
         </div>
