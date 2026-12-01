@@ -10,8 +10,11 @@ export type RateSource =
 
 export interface ExchangeRates {
   blue: number;
+  blueCompra?: number;
   oficial: number;
+  oficialCompra?: number;
   mep: number;
+  mepCompra?: number;
   usdt: number;
   usdc: number;
   lastUpdated: string;

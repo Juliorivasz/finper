@@ -1,27 +1,55 @@
 import { Currency, ExchangeRates } from './types';
 import { formatCurrency } from '@/lib/utils';
 
+const RATES_CACHE_KEY = 'finper_exchange_rates_v1';
+export const RATES_TTL_MS = 1000 * 60 * 60; // 1 hora
+
 const DEFAULT_RATES: ExchangeRates = {
   blue: 1695,
+  blueCompra: 1675,
   oficial: 1625,
+  oficialCompra: 1585,
   mep: 1660,
+  mepCompra: 1650,
   usdt: 1750,
   usdc: 1750,
   lastUpdated: new Date().toISOString(),
 };
 
+export function clearCachedExchangeRates() {
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.removeItem(RATES_CACHE_KEY);
+    } catch {}
+  }
+}
+
 /**
  * Consulta las tasas en tiempo real desde:
  * 1. Binance Official API (USDT y USDC en ARS)
- * 2. DolarApi (Dólar Blue, Oficial y MEP)
+ * 2. DolarApi (Dólar Blue, Oficial y MEP - compra y venta)
+ * Usa caché local de 1 hora para evitar consultas redundantes al recargar.
  */
 export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
+  // Verificar caché local válida (< 1 hora)
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(RATES_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { rates: ExchangeRates; updatedAt: number };
+        if (parsed?.rates && Date.now() - parsed.updatedAt < RATES_TTL_MS - 5000) {
+          return parsed.rates;
+        }
+      }
+    } catch {}
+  }
+
   const rates: ExchangeRates = { ...DEFAULT_RATES };
 
   // 1. Consultar DolarApi para mercados tradicionales
   try {
     const resDolar = await fetch('https://dolarapi.com/v1/dolares', {
-      next: { revalidate: 300 }, // 5 min cache
+      cache: 'no-store',
     });
     if (resDolar.ok) {
       const dataDolar = await resDolar.json();
@@ -30,8 +58,11 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
       const bolsa = dataDolar.find((d: any) => d.casa === 'bolsa');
 
       if (blue?.venta) rates.blue = Number(blue.venta);
+      if (blue?.compra) rates.blueCompra = Number(blue.compra);
       if (oficial?.venta) rates.oficial = Number(oficial.venta);
+      if (oficial?.compra) rates.oficialCompra = Number(oficial.compra);
       if (bolsa?.venta) rates.mep = Number(bolsa.venta);
+      if (bolsa?.compra) rates.mepCompra = Number(bolsa.compra);
     }
   } catch (error) {
     console.warn('Error al consultar DolarApi:', error);
@@ -39,7 +70,9 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
 
   // 2. Consultar Binance Official API para USDT
   try {
-    const resUsdt = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=USDTARS');
+    const resUsdt = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=USDTARS', {
+      cache: 'no-store',
+    });
     if (resUsdt.ok) {
       const dataUsdt = await resUsdt.json();
       if (dataUsdt?.price) {
@@ -52,7 +85,9 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
 
   // 3. Consultar Binance Official API para USDC
   try {
-    const resUsdc = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=USDCARS');
+    const resUsdc = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=USDCARS', {
+      cache: 'no-store',
+    });
     if (resUsdc.ok) {
       const dataUsdc = await resUsdc.json();
       if (dataUsdc?.price) {
@@ -64,6 +99,16 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
   }
 
   rates.lastUpdated = new Date().toISOString();
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(
+        RATES_CACHE_KEY,
+        JSON.stringify({ rates, updatedAt: Date.now() })
+      );
+    } catch {}
+  }
+
   return rates;
 }
 

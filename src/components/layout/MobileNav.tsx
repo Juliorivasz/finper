@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CurrencyToggle } from "@/components/layout/CurrencyToggle";
+import { ExchangeRatesPopover } from "@/components/layout/ExchangeRatesPopover";
 
 export function MobileNav() {
   const pathname = usePathname();
@@ -25,7 +26,7 @@ export function MobileNav() {
   return (
     <>
       {/* Mobile Top Header */}
-      <header className="md:hidden flex items-center justify-between px-6 h-14 bg-background border-b border-border sticky top-0 z-40">
+      <header className="md:hidden flex items-center justify-between px-4 h-14 bg-background border-b border-border sticky top-0 z-40">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#2a2a2a] to-[#050505] flex items-center justify-center border border-gray-500/50 shadow-sm">
             <span className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-br from-white via-gray-400 to-white">
@@ -37,7 +38,8 @@ export function MobileNav() {
           </span>
         </div>
 
-        <div>
+        <div className="flex items-center gap-2">
+          <ExchangeRatesPopover variant="compact" />
           {user ? (
             <Popover>
               <PopoverTrigger asChild>
