@@ -1,11 +1,15 @@
 "use client";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Currency } from "@/lib/currency/types";
 import { PaymentForm } from "./PaymentForm";
 
 export interface DebtToPayInfo {
   id: string;
   pendingAmount: number;
+  currency?: Currency;
+  debtExchangeRate?: number;
+  debtType?: "payable" | "receivable";
   installmentAmount?: number;
   currentInstallment?: number;
   totalInstallments?: number;
@@ -21,16 +25,23 @@ export function DebtPaymentDialog({
   debtToPay,
   onClose,
 }: DebtPaymentDialogProps) {
+  const isReceivable = debtToPay?.debtType === "receivable";
+
   return (
     <Dialog open={!!debtToPay} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md overflow-x-hidden">
         <DialogHeader>
-          <DialogTitle>Abonar a la deuda</DialogTitle>
+          <DialogTitle>
+            {isReceivable ? "Registrar cobro de deuda" : "Abonar a la deuda"}
+          </DialogTitle>
         </DialogHeader>
         {debtToPay && (
           <PaymentForm
             debtId={debtToPay.id}
             maxAmount={debtToPay.pendingAmount}
+            currency={debtToPay.currency || "ARS"}
+            debtExchangeRate={debtToPay.debtExchangeRate || 1}
+            debtType={debtToPay.debtType || "payable"}
             installmentAmount={debtToPay.installmentAmount}
             currentInstallment={debtToPay.currentInstallment}
             totalInstallments={debtToPay.totalInstallments}

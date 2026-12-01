@@ -2,6 +2,7 @@ import { Income } from "@/features/incomes/types";
 import { Expense } from "@/features/expenses/types";
 import { Debt } from "@/features/debts/types";
 import { parseLocalDate } from "@/lib/utils";
+import { resolveDebtPaymentCurrencyInfo } from "@/lib/currency/ratesService";
 
 export type GlobalAveragesWindow = "30d" | "90d" | "this_year" | "all";
 export type FinancialHealthStatus = "healthy" | "tight" | "deficit" | "neutral";
@@ -115,16 +116,15 @@ export function calculateGlobalFinancialMetrics(
   }
 
   for (const debt of debts || []) {
-    const debtRate = Number(debt.exchange_rate) || 1;
     const totalDebtArs = toArs(debt);
-    let paymentsSumArs = 0;
+    let paymentsSumOriginal = 0;
 
     for (const mov of debt.debt_payments || []) {
       // Los cargos ('charge') no son salidas de caja real
       if (mov.movement_type === "charge") continue;
 
-      const movArs = toArs(mov, debtRate);
-      paymentsSumArs += movArs;
+      const movArs = resolveDebtPaymentCurrencyInfo(mov, debt).amountArs;
+      paymentsSumOriginal += Number(mov.amount) || 0;
 
       const ts = parseLocalDate(mov.date || mov.created_at).getTime();
       if (isInWindow(ts)) {
@@ -139,7 +139,9 @@ export function calculateGlobalFinancialMetrics(
 
     // Carga mensual exigible de deudas activas por pagar (para ratio DTI)
     if (debt.type === "payable") {
-      const pendingArs = Math.max(0, totalDebtArs - paymentsSumArs);
+      const pendingOriginal = Math.max(0, Number(debt.amount) - paymentsSumOriginal);
+      const debtRate = Number(debt.exchange_rate) || 1;
+      const pendingArs = pendingOriginal < 0.01 ? 0 : pendingOriginal * debtRate;
       if (pendingArs > 0) {
         const installmentsTotal = Number(debt.installments_total) || 1;
         if (installmentsTotal > 1) {

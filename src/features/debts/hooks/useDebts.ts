@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { DebtFormValues, DebtChargeValues } from "../schemas/debtSchema";
 import { Debt, DebtPayment, DebtModality, DebtCardBrand, DebtMovementType } from "../types";
+import { Currency } from "@/lib/currency/types";
 
 export type { Debt, DebtPayment, DebtModality, DebtCardBrand, DebtMovementType };
 
@@ -113,7 +114,7 @@ export function useCreateDebt() {
 }
 
 /**
- * Registra un abono/pago a una deuda
+ * Registra un abono/pago a una deuda con soporte multimoneda y cotización congelada
  */
 export function useCreateDebtPayment() {
   const queryClient = useQueryClient();
@@ -122,21 +123,37 @@ export function useCreateDebtPayment() {
     mutationFn: async ({
       debt_id,
       amount,
+      currency = "ARS",
+      exchange_rate = 1,
+      amount_ars,
       installment_number,
       description,
+      isFullSettlement = false,
     }: {
       debt_id: string;
       amount: number;
+      currency?: Currency;
+      exchange_rate?: number;
+      amount_ars?: number;
       installment_number?: number | null;
       description?: string | null;
+      isFullSettlement?: boolean;
     }) => {
       const supabase = createClient();
+      const effectiveRate = currency === "ARS" ? 1 : (Number(exchange_rate) || 1);
+      const effectiveArs =
+        amount_ars !== undefined
+          ? Number(amount_ars)
+          : Number((amount * effectiveRate).toFixed(2));
       
       const { data, error } = await supabase
         .from("debt_payments")
         .insert([{
           debt_id,
           amount,
+          currency,
+          exchange_rate: effectiveRate,
+          amount_ars: effectiveArs,
           date: new Date().toISOString(),
           movement_type: "payment",
           installment_number: installment_number || null,
@@ -145,6 +162,14 @@ export function useCreateDebtPayment() {
         .select();
 
       if (error) throw new Error(error.message);
+
+      if (isFullSettlement) {
+        await supabase
+          .from("debts")
+          .update({ status: "paid" })
+          .eq("id", debt_id);
+      }
+
       return data;
     },
     onSuccess: () => {
@@ -166,8 +191,18 @@ export function useAddDebtCharge() {
       amount,
       description,
       currentDebtAmount,
-    }: DebtChargeValues & { currentDebtAmount: number }) => {
+      currency = "ARS",
+      exchange_rate = 1,
+      currentDebtAmountArs,
+    }: DebtChargeValues & {
+      currentDebtAmount: number;
+      currency?: Currency;
+      exchange_rate?: number;
+      currentDebtAmountArs?: number;
+    }) => {
       const supabase = createClient();
+      const effectiveRate = currency === "ARS" ? 1 : (Number(exchange_rate) || 1);
+      const chargeArs = Number((amount * effectiveRate).toFixed(2));
 
       // 1. Registrar el movimiento de cargo
       const { error: paymentError } = await supabase
@@ -175,6 +210,9 @@ export function useAddDebtCharge() {
         .insert([{
           debt_id,
           amount,
+          currency,
+          exchange_rate: effectiveRate,
+          amount_ars: chargeArs,
           date: new Date().toISOString(),
           movement_type: "charge",
           description,
@@ -182,12 +220,19 @@ export function useAddDebtCharge() {
 
       if (paymentError) throw new Error(paymentError.message);
 
-      // 2. Aumentar el capital acumulado de la deuda
+      // 2. Aumentar el capital acumulado de la deuda (y su contravalor en ARS)
       const newTotal = currentDebtAmount + amount;
+      const baseArs =
+        currentDebtAmountArs !== undefined && currentDebtAmountArs !== null
+          ? Number(currentDebtAmountArs)
+          : Number((currentDebtAmount * effectiveRate).toFixed(2));
+      const newTotalArs = Number((baseArs + chargeArs).toFixed(2));
+
       const { data, error: updateError } = await supabase
         .from("debts")
         .update({
           amount: newTotal,
+          amount_ars: newTotalArs,
           status: "pending",
         })
         .eq("id", debt_id)

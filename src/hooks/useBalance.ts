@@ -3,6 +3,7 @@ import { useGetExpenses } from "@/features/expenses/hooks/useExpenses";
 import { useGetIncomes } from "@/features/incomes/hooks/useIncomes";
 import { useGetDebts } from "@/features/debts/hooks/useDebts";
 import { parseLocalDate } from "@/lib/utils";
+import { resolveDebtPaymentCurrencyInfo } from "@/lib/currency/ratesService";
 
 export function useBalance() {
   const { data: expenses, isLoading: isExpensesLoading } = useGetExpenses();
@@ -32,9 +33,13 @@ export function useBalance() {
         if (d.debt_payments) {
           d.debt_payments.forEach(p => {
             const isCharge = p.movement_type === 'charge';
+            const resolved = resolveDebtPaymentCurrencyInfo(p, d);
             if (isCharge) {
               allMovimientos.push({
                 ...p,
+                currency: resolved.currency,
+                exchange_rate: resolved.exchangeRate,
+                amount_ars: resolved.amountArs,
                 movType: 'debt_charge',
                 movName: 'Consumo / Cargo',
                 description: p.description || d.description,
@@ -42,6 +47,9 @@ export function useBalance() {
             } else {
               allMovimientos.push({
                 ...p,
+                currency: resolved.currency,
+                exchange_rate: resolved.exchangeRate,
+                amount_ars: resolved.amountArs,
                 movType: d.type === 'payable' ? 'debt_pay' : 'debt_collect',
                 movName: d.type === 'payable' ? 'Abono emitido' : 'Abono recibido',
                 description: p.description || d.description,
@@ -101,10 +109,7 @@ export function useBalance() {
             if (p.movement_type === 'charge') return;
 
             const pDate = parseLocalDate(p.date);
-            const rate = Number(p.exchange_rate) || Number(d.exchange_rate) || 1;
-            const amountInArs = p.amount_ars !== undefined && p.amount_ars !== null 
-              ? Number(p.amount_ars) 
-              : (Number(p.amount) * rate);
+            const { amountArs: amountInArs } = resolveDebtPaymentCurrencyInfo(p, d);
 
             if (pDate.getMonth() === currentMonth && pDate.getFullYear() === currentYear) {
               if (d.type === 'payable') {
@@ -147,10 +152,7 @@ export function useBalance() {
             // Los cargos a tarjeta de crédito aumentan la deuda pendiente, NO descuentan saldo en efectivo
             if (p.movement_type === 'charge') return;
 
-            const rate = Number(p.exchange_rate) || Number(d.exchange_rate) || 1;
-            const amountInArs = p.amount_ars !== undefined && p.amount_ars !== null 
-              ? Number(p.amount_ars) 
-              : (Number(p.amount) * rate);
+            const { amountArs: amountInArs } = resolveDebtPaymentCurrencyInfo(p, d);
 
             if (d.type === "payable") {
               totalPagosEmitidosHistorico += amountInArs;

@@ -1,5 +1,6 @@
 import { Debt } from "../hooks/useDebts";
 import { parseLocalDate } from "@/lib/utils";
+import { resolveDebtPaymentCurrencyInfo } from "@/lib/currency/ratesService";
 
 export interface DebtSnapshotItem extends Debt {
   paidAtCutoff: number;
@@ -75,21 +76,36 @@ export function calculateDebtSnapshotAtDate(
       continue;
     }
 
-    // 3. Sumar abonos realizados en o antes de la fecha de corte
-    let paidAtCutoff = 0;
+    // 3. Sumar abonos reales (excluyendo cargos 'charge') en moneda original y ARS
+    const debtRate = Number(debt.exchange_rate) || 1;
+    const debtTotalArs =
+      debt.amount_ars !== undefined && debt.amount_ars !== null
+        ? Number(debt.amount_ars)
+        : Number(debt.amount) * debtRate;
+
+    let paidOriginalAtCutoff = 0;
+    let paidArsAtCutoff = 0;
+
     if (debt.debt_payments && debt.debt_payments.length > 0) {
       for (const payment of debt.debt_payments) {
+        if (payment.movement_type === "charge") continue;
         const paymentDate = parseLocalDate(payment.date || payment.created_at);
         if (paymentDate <= cutoffEnd) {
-          paidAtCutoff += Number(payment.amount) || 0;
+          paidOriginalAtCutoff += Number(payment.amount) || 0;
+          paidArsAtCutoff += resolveDebtPaymentCurrencyInfo(payment, debt).amountArs;
         }
       }
     }
 
-    // Evitar que el pago supere el monto original de la deuda
-    paidAtCutoff = Math.min(debt.amount, Math.max(0, paidAtCutoff));
-    const pendingAtCutoff = Math.max(0, debt.amount - paidAtCutoff);
-    const isPaidAtCutoff = pendingAtCutoff === 0;
+    // Determinar estado de pago sobre moneda original y convertir saldo pendiente a ARS
+    const clampedPaidOriginal = Math.min(Number(debt.amount), Math.max(0, paidOriginalAtCutoff));
+    const pendingOriginal = Math.max(0, Number(debt.amount) - clampedPaidOriginal);
+    const isPaidAtCutoff = pendingOriginal < 0.01;
+
+    const paidAtCutoff = Math.min(debtTotalArs, Math.max(0, paidArsAtCutoff));
+    const pendingAtCutoff = isPaidAtCutoff
+      ? 0
+      : Math.max(0, Number((pendingOriginal * debtRate).toFixed(2)));
 
     // 4. Filtrar por estado a la fecha de corte
     if (statusFilter === "pending" && isPaidAtCutoff) {
@@ -106,7 +122,7 @@ export function calculateDebtSnapshotAtDate(
       isPaidAtCutoff,
     });
 
-    totalOriginal += debt.amount;
+    totalOriginal += debtTotalArs;
     totalPaid += paidAtCutoff;
     totalPending += pendingAtCutoff;
 

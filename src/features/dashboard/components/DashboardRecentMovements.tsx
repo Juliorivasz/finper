@@ -1,10 +1,11 @@
-import Link from "next/link"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { formatCurrency, parseLocalDate } from "@/lib/utils"
+import Link from "next/link";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { formatCurrency, parseLocalDate } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency/ratesService";
 
 interface DashboardRecentMovementsProps {
-  movimientos: any[]
-  isLoading: boolean
+  movimientos: any[];
+  isLoading: boolean;
 }
 
 export function DashboardRecentMovements({
@@ -28,12 +29,17 @@ export function DashboardRecentMovements({
           </div>
         ) : (
           movimientos.map((mov: any) => {
-            const isPositive = mov.movType === "income" || mov.movType === "debt_collect"
+            const isPositive = mov.movType === "income" || mov.movType === "debt_collect";
+            const isForeign = mov.currency && mov.currency !== "ARS";
+            const amountArs =
+              mov.amount_ars !== undefined && mov.amount_ars !== null
+                ? Number(mov.amount_ars)
+                : Number(mov.amount) * (Number(mov.exchange_rate) || 1);
 
             return (
               <div
                 key={mov.id}
-                className="flex justify-between items-center p-3 bg-muted/30 hover:bg-muted/50 transition-colors rounded-lg border border-border cursor-pointer"
+                className="flex justify-between items-center p-3 bg-muted/30 hover:bg-muted/50 transition-colors rounded-lg border border-border cursor-pointer gap-2"
               >
                 <div className="flex items-center gap-3 min-w-0 pr-2">
                   <div
@@ -53,18 +59,28 @@ export function DashboardRecentMovements({
                     </p>
                   </div>
                 </div>
-                <span
-                  className={`font-bold whitespace-nowrap text-sm shrink-0 ${
-                    isPositive ? "text-emerald-500" : "text-red-500"
-                  }`}
-                >
-                  {isPositive ? "+" : "-"}${formatCurrency(mov.amount)}
-                </span>
+                <div className="flex flex-col items-end shrink-0">
+                  <span
+                    className={`font-bold whitespace-nowrap text-sm ${
+                      isPositive ? "text-emerald-500" : "text-red-500"
+                    }`}
+                  >
+                    {isPositive ? "+" : "-"}
+                    {isForeign
+                      ? formatMoney(mov.amount, mov.currency)
+                      : `$${formatCurrency(mov.amount)}`}
+                  </span>
+                  {isForeign && (
+                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                      ≈ ${formatCurrency(amountArs)}
+                    </span>
+                  )}
+                </div>
               </div>
-            )
+            );
           })
         )}
       </CardContent>
     </Card>
-  )
+  );
 }

@@ -113,3 +113,55 @@ export function getDisplayAmount(
     currency: 'ARS',
   };
 }
+
+/**
+ * Resuelve la divisa, cotización y contravalor real en ARS de un movimiento de deuda (abono o cargo),
+ * contemplando retrocompatibilidad con abonos antiguos donde Postgres dejó exchange_rate=1 / amount_ars=null.
+ */
+export function resolveDebtPaymentCurrencyInfo(
+  payment: {
+    amount: number;
+    currency?: Currency | string | null;
+    exchange_rate?: number | null;
+    amount_ars?: number | null;
+  },
+  parentDebt: {
+    currency?: Currency | string | null;
+    exchange_rate?: number | null;
+  }
+): { currency: Currency; exchangeRate: number; amountArs: number } {
+  const amount = Number(payment.amount) || 0;
+  const parentCurrency = (parentDebt.currency as Currency) || 'ARS';
+  const parentRate = Number(parentDebt.exchange_rate) || 1;
+  const debtIsForeign = parentCurrency !== 'ARS';
+
+  const pRate = Number(payment.exchange_rate) || 0;
+  const hasExplicitArs = payment.amount_ars !== undefined && payment.amount_ars !== null;
+  const rawArs = hasExplicitArs ? Number(payment.amount_ars) : null;
+
+  // Caso retrocompatible: deuda en moneda extranjera pero pago guardado sin tasa (rate <= 1 y sin conversión real)
+  if (debtIsForeign && pRate <= 1 && (rawArs === null || rawArs === amount)) {
+    const effectiveRate = parentRate > 1 ? parentRate : 1;
+    return {
+      currency: parentCurrency,
+      exchangeRate: effectiveRate,
+      amountArs: Number((amount * effectiveRate).toFixed(2)),
+    };
+  }
+
+  const effectiveCurrency: Currency = debtIsForeign
+    ? parentCurrency
+    : ((payment.currency as Currency) || 'ARS');
+
+  const effectiveRate = effectiveCurrency === 'ARS' ? 1 : (pRate > 0 ? pRate : parentRate);
+  const amountArs =
+    rawArs !== null
+      ? rawArs
+      : Number((amount * effectiveRate).toFixed(2));
+
+  return {
+    currency: effectiveCurrency,
+    exchangeRate: effectiveRate,
+    amountArs,
+  };
+}

@@ -1,18 +1,26 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { useCreateDebtPayment } from "../hooks/useDebts";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { AnimatedAmountInput } from "@/components/ui/animated-amount-input";
+import { Currency } from "@/lib/currency/types";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { convertToArs, formatMoney } from "@/lib/currency/ratesService";
 import { formatCurrency } from "@/lib/utils";
-import { Loader2, Coins } from "lucide-react";
+import { Loader2, Coins, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
+import { PaymentRateSelector, PaymentRateMode } from "./PaymentRateSelector";
 
 interface PaymentFormProps {
   debtId: string;
   maxAmount: number;
+  currency?: Currency;
+  debtExchangeRate?: number;
+  debtType?: "payable" | "receivable";
   installmentAmount?: number;
   currentInstallment?: number;
   totalInstallments?: number;
@@ -26,39 +34,128 @@ interface PaymentValues {
   installment_number?: number;
 }
 
+const RATE_MODE_LABELS: Record<PaymentRateMode, string> = {
+  blue: "Blue",
+  mep: "MEP",
+  oficial: "Oficial",
+  binance_usdt: "Binance USDT",
+  binance_usdc: "Binance USDC",
+  original: "Tasa original",
+  custom: "Manual",
+};
+
 export function PaymentForm({
   debtId,
   maxAmount,
+  currency = "ARS",
+  debtExchangeRate = 1,
+  debtType = "payable",
   installmentAmount,
   currentInstallment,
   totalInstallments,
-  allowsCapitalAmortization,
   onSuccessCallback,
 }: PaymentFormProps) {
   const { mutate: addPayment, isPending } = useCreateDebtPayment();
-  const { control, handleSubmit, register, setValue, reset, formState: { errors } } = useForm<PaymentValues>({
+  const { rates } = useExchangeRates();
+  const isForeign = currency !== "ARS";
+
+  const getDefaultMode = (): PaymentRateMode => {
+    if (currency === "USDT") return "binance_usdt";
+    if (currency === "USDC") return "binance_usdc";
+    return "blue";
+  };
+
+  const getLiveRateForCurrency = (): number => {
+    if (currency === "USDT") return rates.usdt || debtExchangeRate || 1;
+    if (currency === "USDC") return rates.usdc || debtExchangeRate || 1;
+    if (currency === "USD") return rates.blue || debtExchangeRate || 1;
+    return 1;
+  };
+
+  const [rateMode, setRateMode] = useState<PaymentRateMode>(getDefaultMode);
+  const [exchangeRate, setExchangeRate] = useState<number>(() =>
+    isForeign ? getLiveRateForCurrency() : 1
+  );
+
+  // Mantener sincronizada la tasa automática mientras el usuario no haya elegido Manual u Original
+  useEffect(() => {
+    if (!isForeign) {
+      setExchangeRate(1);
+      return;
+    }
+    if (rateMode === "blue") setExchangeRate(rates.blue);
+    else if (rateMode === "mep") setExchangeRate(rates.mep);
+    else if (rateMode === "oficial") setExchangeRate(rates.oficial);
+    else if (rateMode === "binance_usdt") setExchangeRate(rates.usdt);
+    else if (rateMode === "binance_usdc") setExchangeRate(rates.usdc);
+  }, [isForeign, rateMode, rates]);
+
+  const {
+    control,
+    handleSubmit,
+    register,
+    watch,
+    setValue,
+    reset,
+    formState: { errors },
+  } = useForm<PaymentValues>({
     defaultValues: {
       amount: "" as unknown as number,
       installment_number: currentInstallment || undefined,
     },
   });
 
+  const watchedAmount = Number(watch("amount")) || 0;
+
   const onSubmit = (data: PaymentValues) => {
-    if (data.amount <= 0 || data.amount > maxAmount) {
-      toast.error(`El monto debe ser entre $0.01 y ${formatCurrency(maxAmount)}`);
+    const amountNum = Number(data.amount);
+    if (amountNum <= 0 || amountNum > maxAmount + 0.01) {
+      toast.error(
+        `El monto debe ser entre 0.01 y ${formatMoney(maxAmount, currency)}`
+      );
       return;
     }
+
+    const effectiveRate = isForeign ? Number(exchangeRate) || 0 : 1;
+    if (isForeign && effectiveRate <= 0) {
+      toast.error("Ingresa una cotización válida mayor a 0");
+      return;
+    }
+
+    const clampedAmount = Math.min(amountNum, maxAmount);
+    const amountArs = convertToArs(clampedAmount, currency, effectiveRate);
+    const isFullSettlement = maxAmount - clampedAmount < 0.01;
+
+    const baseDesc =
+      data.description?.trim() ||
+      (data.installment_number
+        ? `Pago Cuota ${data.installment_number}`
+        : isFullSettlement
+        ? "Liquidación total"
+        : "Abono");
+
+    const finalDescription = isForeign
+      ? `${baseDesc} · ${RATE_MODE_LABELS[rateMode]} ($${formatCurrency(effectiveRate)})`
+      : baseDesc;
 
     addPayment(
       {
         debt_id: debtId,
-        amount: data.amount,
+        amount: clampedAmount,
+        currency,
+        exchange_rate: effectiveRate,
+        amount_ars: amountArs,
         installment_number: data.installment_number || null,
-        description: data.description || (data.installment_number ? `Pago Cuota ${data.installment_number}` : "Abono"),
+        description: finalDescription,
+        isFullSettlement,
       },
       {
         onSuccess: () => {
-          toast.success("Abono registrado exitosamente");
+          toast.success(
+            isFullSettlement
+              ? "Deuda saldada y descontada del balance"
+              : "Abono registrado y reflejado en tu balance"
+          );
           reset();
           onSuccessCallback?.();
         },
@@ -71,7 +168,7 @@ export function PaymentForm({
 
   const handlePayInstallmentPreset = () => {
     if (installmentAmount) {
-      const amountToPay = Math.min(maxAmount, installmentAmount);
+      const amountToPay = Number(Math.min(maxAmount, installmentAmount).toFixed(2));
       setValue("amount", amountToPay);
       if (currentInstallment) {
         setValue("installment_number", currentInstallment);
@@ -80,58 +177,104 @@ export function PaymentForm({
     }
   };
 
+  const handleSettleFullPreset = () => {
+    setValue("amount", Number(maxAmount.toFixed(2)));
+    setValue("description", "Liquidación total");
+  };
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-      {/* Botón rápido de pagar cuota si tiene plan de cuotas */}
-      {installmentAmount && totalInstallments && totalInstallments > 1 && (
-        <div className="p-3 bg-muted/20 border border-border rounded-lg flex items-center justify-between">
-          <div className="flex flex-col">
-            <span className="text-xs font-medium text-foreground">
-              Cuota {currentInstallment || 1} de {totalInstallments}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              ${formatCurrency(installmentAmount)}
-            </span>
-          </div>
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+      {/* Accesos rápidos: Cuota y/o Saldar todo */}
+      <div className="p-2.5 bg-muted/20 border border-border rounded-lg flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col min-w-0">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            {installmentAmount && totalInstallments && totalInstallments > 1
+              ? `Cuota ${currentInstallment || 1} de ${totalInstallments} (${formatMoney(installmentAmount, currency)})`
+              : "Saldo pendiente"}
+          </span>
+          <span className="text-sm font-bold text-foreground truncate">
+            {formatMoney(maxAmount, currency)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {installmentAmount && totalInstallments && totalInstallments > 1 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handlePayInstallmentPreset}
+              className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
+            >
+              <Coins className="w-3.5 h-3.5 text-primary" />
+              Cuota
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={handlePayInstallmentPreset}
-            className="text-xs gap-1 cursor-pointer"
+            onClick={handleSettleFullPreset}
+            className="h-8 px-2.5 text-xs gap-1 cursor-pointer"
           >
-            <Coins className="w-3.5 h-3.5 text-primary" />
-            Cargar valor de cuota
+            <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
+            Saldar todo
           </Button>
         </div>
+      </div>
+
+      {/* Selector opcional de cotización (API o Manual) para deudas en divisa extranjera */}
+      {isForeign && (
+        <PaymentRateSelector
+          currency={currency}
+          debtExchangeRate={debtExchangeRate}
+          debtType={debtType}
+          amount={watchedAmount}
+          rateMode={rateMode}
+          exchangeRate={exchangeRate}
+          onRateModeChange={(mode, newRate) => {
+            setRateMode(mode);
+            setExchangeRate(newRate);
+          }}
+          onManualRateChange={(rate) => setExchangeRate(rate)}
+        />
       )}
 
       <FormField
-        label="Monto del abono"
-        hint={`Máx: ${formatCurrency(maxAmount)}`}
+        label={`Monto del abono (${currency})`}
+        hint={`Máx: ${formatMoney(maxAmount, currency)}`}
         error={errors.amount ? "Ingresa un monto válido" : undefined}
         required
       >
         <Controller
           name="amount"
           control={control}
-          rules={{ required: true, min: 0.01, max: maxAmount }}
+          rules={{ required: true, min: 0.01, max: maxAmount + 0.01 }}
           render={({ field }) => (
             <AnimatedAmountInput value={field.value} onChange={field.onChange} autoFocus />
           )}
         />
       </FormField>
 
-      <FormField label="Detalle o nota (Opcional)">
-        <Input placeholder="Ej: Abono quincenal, amortización capital..." {...register("description")} />
+      <FormField label="Detalle o nota" hint="Opcional">
+        <Input
+          placeholder="Ej: Pago transferencia, abono quincenal..."
+          {...register("description")}
+        />
       </FormField>
 
-      <Button type="submit" className="w-full h-11 sm:h-12 text-sm sm:text-base font-semibold rounded-xl shadow-md shadow-primary/20 hover:shadow-primary/30 mt-3 cursor-pointer" disabled={isPending}>
+      <Button
+        type="submit"
+        className="w-full h-11 text-sm font-semibold rounded-xl shadow-md shadow-primary/20 hover:shadow-primary/30 cursor-pointer"
+        disabled={isPending}
+      >
         {isPending ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             Registrando abono...
           </>
+        ) : debtType === "receivable" ? (
+          "Guardar Cobro"
         ) : (
           "Guardar Abono"
         )}
