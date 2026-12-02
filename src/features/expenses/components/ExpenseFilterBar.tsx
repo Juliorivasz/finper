@@ -52,45 +52,47 @@ export function ExpenseFilterBar({
             Gráficos
           </Button>
 
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                className="w-full sm:w-[260px] justify-start text-left font-normal bg-background cursor-pointer"
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {dateRange?.from ? (
-                  dateRange.to ? (
-                    <>
-                      {format(dateRange.from, "LLL dd", { locale: es })} -{" "}
-                      {format(dateRange.to, "LLL dd", { locale: es })}
-                    </>
+          <div className="hidden md:block">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="w-full sm:w-[260px] justify-start text-left font-normal bg-background cursor-pointer"
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {dateRange?.from ? (
+                    dateRange.to ? (
+                      <>
+                        {format(dateRange.from, "LLL dd", { locale: es })} -{" "}
+                        {format(dateRange.to, "LLL dd", { locale: es })}
+                      </>
+                    ) : (
+                      format(dateRange.from, "LLL dd", { locale: es })
+                    )
                   ) : (
-                    format(dateRange.from, "LLL dd", { locale: es })
-                  )
-                ) : (
-                  <span className="text-muted-foreground">Filtrar por fecha</span>
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              className="w-auto p-0 max-w-[calc(100vw-20px)]"
-              align="center"
-              collisionPadding={10}
-            >
-              <Calendar
-                mode="range"
-                selected={{
-                  from: dateRange.from,
-                  to: dateRange.to,
-                }}
-                onSelect={(range: any) =>
-                  onDateRangeChange({ from: range?.from, to: range?.to })
-                }
-                numberOfMonths={1}
-              />
-            </PopoverContent>
-          </Popover>
+                    <span className="text-muted-foreground">Filtrar por fecha</span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-auto p-0 max-w-[calc(100vw-20px)]"
+                align="center"
+                collisionPadding={10}
+              >
+                <Calendar
+                  mode="range"
+                  selected={{
+                    from: dateRange.from,
+                    to: dateRange.to,
+                  }}
+                  onSelect={(range: any) =>
+                    onDateRangeChange({ from: range?.from, to: range?.to })
+                  }
+                  numberOfMonths={1}
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
         </div>
       </div>
 

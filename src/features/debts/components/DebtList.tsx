@@ -16,6 +16,7 @@ import { DebtTable, ProcessedDebt } from "./DebtTable";
 import { DebtMobileList } from "./DebtMobileList";
 import { DebtDetailDialog } from "./DebtDetailDialog";
 import { DebtPaymentHistoryDialog } from "./DebtPaymentHistoryDialog";
+import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
 import { DebtPaymentDialog, DebtToPayInfo } from "./DebtPaymentDialog";
 import { DebtAddChargeDialog } from "./DebtAddChargeDialog";
 import { DebtDeleteDialog } from "./DebtDeleteDialog";
@@ -39,6 +40,10 @@ export function DebtList() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [modalityFilter, setModalityFilter] = useState("all");
   const [sortBy, setSortBy] = useState("due_date_asc");
+  const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
+    from: undefined,
+    to: undefined,
+  });
 
   // Procesamiento de datos de deuda e intereses
   const processedDebts = useMemo<ProcessedDebt[]>(() => {
@@ -100,6 +105,24 @@ export function DebtList() {
       );
     }
 
+    if (dateRange.from || dateRange.to) {
+      result = result.filter((d) => {
+        const refDate = parseLocalDate(d.due_date || d.created_at);
+        refDate.setHours(0, 0, 0, 0);
+        if (dateRange.from) {
+          const fromDate = new Date(dateRange.from);
+          fromDate.setHours(0, 0, 0, 0);
+          if (refDate < fromDate) return false;
+        }
+        if (dateRange.to) {
+          const toDate = new Date(dateRange.to);
+          toDate.setHours(0, 0, 0, 0);
+          if (refDate > toDate) return false;
+        }
+        return true;
+      });
+    }
+
     result.sort((a, b) => {
       const aIsPending = a.pending > 0;
       const bIsPending = b.pending > 0;
@@ -120,7 +143,7 @@ export function DebtList() {
     });
 
     return result;
-  }, [processedDebts, typeFilter, modalityFilter, searchTerm, sortBy]);
+  }, [processedDebts, typeFilter, modalityFilter, searchTerm, sortBy, dateRange]);
 
   // Totales homogeneizados en ARS
   const { porPagar, porCobrar } = useMemo(() => {
@@ -210,6 +233,25 @@ export function DebtList() {
 
   return (
     <div className="space-y-6">
+      {/* Encabezado + Filtro rápido de fecha en esquina superior derecha (mobile) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Gestión de Deudas</h1>
+          <p className="text-sm text-muted-foreground">Lleva el control exacto de a quién le debes y quién te debe dinero.</p>
+        </div>
+        <MobileDateFilterButton
+          dateRange={dateRange}
+          onDateRangeChange={(range) => {
+            setDateRange(range);
+            setCurrentPage(1);
+          }}
+          onClear={() => {
+            setDateRange({ from: undefined, to: undefined });
+            setCurrentPage(1);
+          }}
+        />
+      </div>
+
       {/* Diálogos modales desacoplados */}
       <DebtDeleteDialog
         debtId={debtToDelete}
@@ -274,11 +316,13 @@ export function DebtList() {
           setSortBy(val);
           setCurrentPage(1);
         }}
+        hasDateFilter={Boolean(dateRange.from || dateRange.to)}
         onClearFilters={() => {
           setSearchTerm("");
           setTypeFilter("all");
           setModalityFilter("all");
           setSortBy("due_date_asc");
+          setDateRange({ from: undefined, to: undefined });
           setCurrentPage(1);
         }}
         resultsCount={filteredAndSortedDebts.length}

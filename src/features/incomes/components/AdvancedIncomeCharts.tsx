@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { useGetIncomes } from "../hooks/useIncomes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
@@ -8,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, X } from "lucide-react";
+import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
+import { ArrowLeft, CalendarIcon, X } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid, ReferenceLine } from "recharts";
@@ -20,6 +22,7 @@ import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { getDisplayAmount } from "@/lib/currency/ratesService";
 
 export function AdvancedIncomeCharts() {
+  const router = useRouter();
   const { data: incomes, isLoading } = useGetIncomes();
   
   const [timeFilter, setTimeFilter] = useState("current_month");
@@ -158,6 +161,26 @@ export function AdvancedIncomeCharts() {
 
   return (
     <div className="space-y-6">
+      {/* Encabezado + Filtro rápido de fecha en esquina superior derecha (mobile) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Button variant="ghost" size="icon" onClick={() => router.push("/ingresos")} className="shrink-0 cursor-pointer">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">Análisis de Ingresos</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 truncate">Explora tus datos financieros en detalle.</p>
+          </div>
+        </div>
+        <MobileDateFilterButton
+          dateRange={dateRange}
+          onDateRangeChange={handleCustomRangeSelect}
+          onClear={() => handleTimeFilterChange("current_month")}
+          isActive={timeFilter !== "current_month"}
+          clearLabel="Este mes"
+        />
+      </div>
+
       {/* Filtros */}
       <Card className="p-4 bg-card border-border">
         <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
@@ -179,8 +202,8 @@ export function AdvancedIncomeCharts() {
               />
             </div>
 
-            {/* Selector de Rango de Fechas */}
-            <div className="w-full sm:w-[240px] space-y-1">
+            {/* Selector de Rango de Fechas (Desktop) */}
+            <div className="hidden md:block w-full sm:w-[240px] space-y-1">
               <Label className="text-xs text-muted-foreground">Rango de fechas</Label>
               <Popover>
                 <PopoverTrigger asChild>

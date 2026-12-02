@@ -84,8 +84,8 @@ export function DebtChartsFilterBar({
           />
         </div>
 
-        {/* 4. Fecha de Corte Acumulada */}
-        <div className="space-y-1">
+        {/* 4. Fecha de Corte Acumulada (Desktop) */}
+        <div className="hidden md:block space-y-1">
           <div className="flex items-center justify-between">
             <Label className="text-xs text-muted-foreground flex items-center gap-1">
               <Calendar className="h-3 w-3 text-primary" />
