@@ -155,9 +155,7 @@ export function DebtTable({
                     <div className="flex flex-col items-end">
                       <span className="font-medium text-foreground">{formatMoney(debt.amount, debt.currency)}</span>
                       <span className="text-[11px] text-muted-foreground font-normal">
-                        {rateInfo.isFloating
-                          ? `Est. hoy ≈ $${formatCurrency(debt.amount * rateInfo.rate)}`
-                          : `≈ $${formatCurrency(debt.amount_ars ?? (debt.amount * (debt.exchange_rate || 1)))}`}
+                        Hist. ≈ ${formatCurrency(debt.amount_ars ?? (debt.amount * rateInfo.historicalRate))}
                       </span>
                     </div>
                   ) : (

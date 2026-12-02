@@ -123,9 +123,7 @@ export function DebtDetailDialog({
                 </span>
                 {isForeign && (
                   <span className="text-[10px] text-muted-foreground truncate">
-                    {rateInfo.isFloating
-                      ? `Est. hoy ≈ $${formatCurrency(debt.amount * rate)}`
-                      : `≈ $${formatCurrency(debt.amount_ars ?? debt.amount * rate)}`}
+                    Hist. ≈ ${formatCurrency(debt.amount_ars ?? debt.amount * rateInfo.historicalRate)}
                   </span>
                 )}
               </div>
@@ -168,13 +166,42 @@ export function DebtDetailDialog({
               />
             </div>
 
-            {rateInfo.isFloating && debt.pending > 0 && (
-              <div className="p-2 rounded-lg bg-amber-500/8 border border-amber-500/25 text-[11px] text-muted-foreground leading-snug">
-                <strong className="text-foreground">Tarjeta USD (tasa flotante):</strong>{" "}
-                valuado hoy a <strong className="text-foreground">{rateInfo.label}</strong> ($
-                {formatCurrency(rate)}/USD). La tasa final se fija recién al registrar el pago.
-              </div>
-            )}
+            {isForeign && debt.pending > 0 && (() => {
+              const pendingHistArs = debt.pending * rateInfo.historicalRate;
+              const pendingLiveArs = debt.pending * rate;
+              const fxDiffArs = pendingLiveArs - pendingHistArs;
+              const hasDiff = Math.abs(fxDiffArs) >= 1;
+              const isMoreExpensive = fxDiffArs > 0;
+
+              return (
+                <div className="p-2 rounded-lg bg-amber-500/8 border border-amber-500/25 text-[11px] text-muted-foreground space-y-1 leading-snug">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span>
+                      <strong className="text-foreground">
+                        {rateInfo.isUsdCard ? "Tarjeta USD (flotante):" : "Referencia cambiaria:"}
+                      </strong>{" "}
+                      Hist. <strong className="text-foreground">${formatCurrency(rateInfo.historicalRate)}</strong>
+                      {" → "}
+                      {rateInfo.label} <strong className="text-foreground">${formatCurrency(rate)}</strong>
+                    </span>
+                    {hasDiff && (
+                      <span
+                        className={
+                          isMoreExpensive
+                            ? "font-semibold text-red-500 whitespace-nowrap"
+                            : "font-semibold text-emerald-500 whitespace-nowrap"
+                        }
+                      >
+                        {isMoreExpensive ? "+" : "-"}${formatCurrency(Math.abs(fxDiffArs))} ARS dif.
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] opacity-85">
+                    El valor final en pesos se fija recién al registrar cada pago con la tasa de ese día.
+                  </p>
+                </div>
+              );
+            })()}
           </div>
 
           {/* 2. Plan de Cuotas, Próxima Cuota y Fechas Editables */}

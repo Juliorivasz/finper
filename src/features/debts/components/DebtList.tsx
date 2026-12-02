@@ -192,11 +192,13 @@ export function DebtList() {
       ? calculateInstallmentMetrics(debt.amount, debt.installments_total, paidInstallments)
       : undefined;
 
+    const { historicalRate } = getEffectiveDebtPendingRate(debt, rates);
+
     setDebtToPay({
       id: debt.id,
       pendingAmount: debt.pending,
       currency: debt.currency || "ARS",
-      debtExchangeRate: debt.exchange_rate || 1,
+      debtExchangeRate: historicalRate,
       debtModality: debt.modality,
       debtRateType: debt.rate_type,
       debtType: debt.type,

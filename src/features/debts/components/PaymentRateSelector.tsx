@@ -215,22 +215,54 @@ export function PaymentRateSelector({
         </FormField>
       )}
 
-      {/* Previsualización clara del impacto real en el balance */}
-      <div className="flex items-center justify-between p-2 rounded-lg bg-background/80 border border-border/60 text-xs gap-2">
-        <span className="text-muted-foreground flex items-center gap-1 min-w-0 truncate">
-          <ArrowRightLeft className="w-3.5 h-3.5 text-primary shrink-0" />
-          <span className="truncate">
-            {isReceivable ? "Sumará al balance:" : "Descontará del balance:"}
+      {/* Previsualización clara del impacto real en el balance + comparativa histórica */}
+      <div className="p-2 rounded-lg bg-background/80 border border-border/60 text-xs space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground flex items-center gap-1 min-w-0 truncate">
+            <ArrowRightLeft className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="truncate">
+              {isReceivable ? "Sumará al balance:" : "Descontará del balance:"}
+            </span>
           </span>
-        </span>
-        <span
-          className={cn(
-            "font-bold whitespace-nowrap shrink-0",
-            isReceivable ? "text-emerald-500" : "text-red-500"
-          )}
-        >
-          {amount > 0 ? `$${formatCurrency(amountArs)} ARS` : "$0,00 ARS"}
-        </span>
+          <span
+            className={cn(
+              "font-bold whitespace-nowrap shrink-0",
+              isReceivable ? "text-emerald-500" : "text-red-500"
+            )}
+          >
+            {amount > 0 ? `$${formatCurrency(amountArs)} ARS` : "$0,00 ARS"}
+          </span>
+        </div>
+
+        {debtExchangeRate > 1 && (
+          <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground pt-1 border-t border-border/40">
+            <span className="truncate">
+              Tasa hist. al endeudarse: <strong className="text-foreground">${formatCurrency(debtExchangeRate)}</strong>
+            </span>
+            {amount > 0 && (() => {
+              const histArs = convertToArs(amount, currency, debtExchangeRate);
+              const diff = amountArs - histArs;
+              if (Math.abs(diff) < 1) return null;
+              const isHigher = diff > 0;
+              return (
+                <span
+                  className={cn(
+                    "font-semibold whitespace-nowrap shrink-0",
+                    isReceivable
+                      ? isHigher
+                        ? "text-emerald-500"
+                        : "text-red-500"
+                      : isHigher
+                      ? "text-red-500"
+                      : "text-emerald-500"
+                  )}
+                >
+                  Dif.: {isHigher ? "+" : "-"}${formatCurrency(Math.abs(diff))}
+                </span>
+              );
+            })()}
+          </div>
+        )}
       </div>
     </div>
   );

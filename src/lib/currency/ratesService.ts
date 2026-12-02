@@ -268,40 +268,101 @@ export function isFloatingUsdCardDebt(debt: {
 }
 
 /**
- * Devuelve la tasa efectiva actual en ARS para valuar el saldo pendiente de una deuda:
- * - Tarjeta en USD: tasa flotante en vivo = Oficial Venta * (1 + taxPct / 100).
- * - Otras deudas extranjeras: tasa pactada en exchange_rate.
- * - Deudas en ARS: 1.
+ * Devuelve tanto la tasa actual en vivo (`rate`) como la tasa histórica al endeudarse (`historicalRate`)
+ * para cualquier deuda:
+ * - Tarjeta en USD: tasa actual = Oficial Venta * (1 + taxPct / 100).
+ * - Otras deudas en USD: tasa actual según su tipo elegido (Blue, MEP u Oficial; por defecto Blue).
+ * - Deudas en USDT / USDC: tasa actual en vivo de Binance.
+ * - Siempre conserva `historicalRate` (tasa promedio ponderada al momento de endeudarse) para registro histórico.
  */
 export function getEffectiveDebtPendingRate(
   debt: {
     modality?: string | null;
     currency?: string | null;
+    amount?: number | null;
+    amount_ars?: number | null;
     exchange_rate?: number | null;
     rate_type?: string | null;
   },
   rates: ExchangeRates
-): { rate: number; isFloating: boolean; taxPct: number; label: string } {
+): {
+  rate: number;
+  historicalRate: number;
+  isFloating: boolean;
+  isUsdCard: boolean;
+  taxPct: number;
+  label: string;
+} {
   const currency = (debt.currency as Currency) || 'ARS';
   if (currency === 'ARS') {
-    return { rate: 1, isFloating: false, taxPct: 0, label: 'ARS' };
+    return {
+      rate: 1,
+      historicalRate: 1,
+      isFloating: false,
+      isUsdCard: false,
+      taxPct: 0,
+      label: 'ARS',
+    };
   }
 
+  // Tasa histórica promedio ponderada al momento de contraer la deuda (y sus ampliaciones)
+  const amt = Number(debt.amount) || 0;
+  const amtArs = debt.amount_ars !== undefined && debt.amount_ars !== null ? Number(debt.amount_ars) : 0;
+  const historicalRate =
+    amt > 0 && amtArs > 0
+      ? Number((amtArs / amt).toFixed(2))
+      : Number(debt.exchange_rate) || 1;
+
   if (isFloatingUsdCardDebt(debt)) {
-    const oficial = rates.oficial > 0 ? rates.oficial : Number(debt.exchange_rate) || 1625;
+    const oficial = rates.oficial > 0 ? rates.oficial : historicalRate || 1625;
     const taxPct = parseCardTaxPctFromRateType(debt.rate_type, rates);
     const rate =
       debt.rate_type === 'tarjeta' && rates.tarjeta && rates.tarjeta > 0
         ? rates.tarjeta
         : Number((oficial * (1 + taxPct / 100)).toFixed(2));
     const label = taxPct > 0 ? `Oficial + ${taxPct}% imp.` : 'Oficial (sin imp.)';
-    return { rate, isFloating: true, taxPct, label };
+    return { rate, historicalRate, isFloating: true, isUsdCard: true, taxPct, label };
+  }
+
+  if (currency === 'USDT') {
+    const rate = rates.usdt > 0 ? rates.usdt : historicalRate;
+    return { rate, historicalRate, isFloating: true, isUsdCard: false, taxPct: 0, label: 'Binance hoy' };
+  }
+
+  if (currency === 'USDC') {
+    const rate = rates.usdc > 0 ? rates.usdc : historicalRate;
+    return { rate, historicalRate, isFloating: true, isUsdCard: false, taxPct: 0, label: 'Binance hoy' };
+  }
+
+  // Otras deudas en USD (persona, préstamo personal, bancario): respeta el mercado elegido en vivo
+  const rt = debt.rate_type || 'blue';
+  if (rt === 'mep') {
+    return {
+      rate: rates.mep > 0 ? rates.mep : historicalRate,
+      historicalRate,
+      isFloating: true,
+      isUsdCard: false,
+      taxPct: 0,
+      label: 'MEP hoy',
+    };
+  }
+  if (rt === 'oficial') {
+    return {
+      rate: rates.oficial > 0 ? rates.oficial : historicalRate,
+      historicalRate,
+      isFloating: true,
+      isUsdCard: false,
+      taxPct: 0,
+      label: 'Oficial hoy',
+    };
   }
 
   return {
-    rate: Number(debt.exchange_rate) || 1,
-    isFloating: false,
+    rate: rates.blue > 0 ? rates.blue : historicalRate,
+    historicalRate,
+    isFloating: true,
+    isUsdCard: false,
     taxPct: 0,
-    label: debt.rate_type || currency,
+    label: 'Blue hoy',
   };
 }

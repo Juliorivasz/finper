@@ -86,6 +86,11 @@ export function PaymentForm({
     if (isFloatingUsdCard) return "tarjeta";
     if (currency === "USDT") return "binance_usdt";
     if (currency === "USDC") return "binance_usdc";
+    if (currency === "USD") {
+      if (debtRateType === "mep") return "mep";
+      if (debtRateType === "oficial") return "oficial";
+      return "blue";
+    }
     return "blue";
   };
 
@@ -96,7 +101,11 @@ export function PaymentForm({
     }
     if (currency === "USDT") return rates.usdt || debtExchangeRate || 1;
     if (currency === "USDC") return rates.usdc || debtExchangeRate || 1;
-    if (currency === "USD") return rates.blue || debtExchangeRate || 1;
+    if (currency === "USD") {
+      if (debtRateType === "mep") return rates.mep || debtExchangeRate || 1;
+      if (debtRateType === "oficial") return rates.oficial || debtExchangeRate || 1;
+      return rates.blue || debtExchangeRate || 1;
+    }
     return 1;
   };
 

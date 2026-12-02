@@ -30,6 +30,23 @@ export function DebtPaymentHistoryDialog({
     .filter((m) => m.movement_type !== "charge")
     .reduce((acc, m) => acc + resolveDebtPaymentCurrencyInfo(m, debt).amountArs, 0);
 
+  const chargeMovements = sortedMovements.filter((m) => m.movement_type === "charge");
+  const totalChargesNative = chargeMovements.reduce((acc, m) => acc + Number(m.amount || 0), 0);
+  const totalChargesArs = chargeMovements.reduce(
+    (acc, m) => acc + resolveDebtPaymentCurrencyInfo(m, debt).amountArs,
+    0
+  );
+  const totalDebtHistoricalArs =
+    debt.amount_ars !== undefined && debt.amount_ars !== null
+      ? Number(debt.amount_ars)
+      : Number(debt.amount) * (Number(debt.exchange_rate) || 1);
+  const avgHistoricalRate =
+    Number(debt.amount) > 0 ? totalDebtHistoricalArs / Number(debt.amount) : Number(debt.exchange_rate) || 1;
+  const initialTrancheNative = Math.max(0, Number((Number(debt.amount) - totalChargesNative).toFixed(2)));
+  const initialTrancheArs = Math.max(0, Number((totalDebtHistoricalArs - totalChargesArs).toFixed(2)));
+  const initialTrancheRate =
+    initialTrancheNative > 0 ? initialTrancheArs / initialTrancheNative : avgHistoricalRate;
+
   return (
     <Dialog open={!!debt} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md overflow-x-hidden">
@@ -44,13 +61,13 @@ export function DebtPaymentHistoryDialog({
         <div className="py-2 space-y-4">
           <div className="flex justify-between items-center bg-muted/30 p-3 rounded-lg border border-border gap-3">
             <div className="flex flex-col min-w-0">
-              <span className="text-xs text-muted-foreground">Capital / Saldo Total</span>
+              <span className="text-xs text-muted-foreground">Capital Histórico Total</span>
               <span className="text-sm font-bold text-foreground truncate">
                 {formatMoney(debt.amount, debtCurrency)}
               </span>
               {isForeignDebt && (
                 <span className="text-[11px] text-muted-foreground truncate">
-                  ≈ ${formatCurrency(debt.amount_ars ?? debt.amount * (debt.exchange_rate || 1))} ARS
+                  Hist. ${formatCurrency(totalDebtHistoricalArs)} · Prom. ${formatCurrency(avgHistoricalRate)}
                 </span>
               )}
             </div>
@@ -67,7 +84,7 @@ export function DebtPaymentHistoryDialog({
             </div>
           </div>
 
-          {sortedMovements.length === 0 ? (
+          {sortedMovements.length === 0 && initialTrancheNative <= 0 ? (
             <p className="text-sm text-center text-muted-foreground py-6">
               No hay movimientos registrados para esta deuda.
             </p>
@@ -138,6 +155,44 @@ export function DebtPaymentHistoryDialog({
                   </div>
                 );
               })}
+
+              {/* Registro histórico del alta inicial de la deuda */}
+              {initialTrancheNative > 0 && (
+                <div className="flex justify-between items-center bg-muted/20 p-3 rounded-md border border-dashed border-border gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-muted text-muted-foreground">
+                      <ArrowUpRight className="w-4 h-4" />
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-xs font-medium text-foreground truncate">
+                        Deuda inicial registrada
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {parseLocalDate(debt.created_at).toLocaleDateString("es-AR", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                        {isForeignDebt && (
+                          <span className="ml-1.5 opacity-80">
+                            · Tasa hist. ${formatCurrency(initialTrancheRate)}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end shrink-0">
+                    <span className="text-sm font-bold whitespace-nowrap text-foreground">
+                      +{formatMoney(initialTrancheNative, debtCurrency)}
+                    </span>
+                    {isForeignDebt && (
+                      <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+                        ≈ ${formatCurrency(initialTrancheArs)} ARS
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
