@@ -3,6 +3,12 @@
 # agentes
 .agents
 AGENTS.md
+
+# graphify (local knowledge graph - never commit)
+graphify-out/
+.graphify/
+.graphifyignore
+.graphify_*
 # dependencies
 /node_modules
 /.pnp
