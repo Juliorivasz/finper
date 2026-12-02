@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Search, X } from "lucide-react";
+import { Search, X, CalendarIcon } from "lucide-react";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
 import { useBalance } from "@/hooks/useBalance";
 import { parseLocalDate, formatCurrency } from "@/lib/utils";
 import { formatMoney } from "@/lib/currency/ratesService";
@@ -9,6 +11,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -26,11 +31,15 @@ export function MovimientosList() {
   const { allMovimientos, isLoading } = useBalance();
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState<"all" | "income" | "expense" | "debt">("all");
+  const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
+    from: undefined,
+    to: undefined,
+  });
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterType]);
+  }, [searchTerm, filterType, dateRange]);
 
   const filtered = useMemo(() => {
     if (!allMovimientos) return [];
@@ -48,9 +57,25 @@ export function MovimientosList() {
       if (filterType === "debt")
         matchFilter = mov.movType === "debt_pay" || mov.movType === "debt_charge";
 
-      return matchSearch && matchFilter;
+      let matchDate = true;
+      if (dateRange.from || dateRange.to) {
+        const movDate = parseLocalDate(mov.date);
+        movDate.setHours(0, 0, 0, 0);
+        if (dateRange.from) {
+          const fromDate = new Date(dateRange.from);
+          fromDate.setHours(0, 0, 0, 0);
+          if (movDate < fromDate) matchDate = false;
+        }
+        if (dateRange.to) {
+          const toDate = new Date(dateRange.to);
+          toDate.setHours(0, 0, 0, 0);
+          if (movDate > toDate) matchDate = false;
+        }
+      }
+
+      return matchSearch && matchFilter && matchDate;
     });
-  }, [allMovimientos, searchTerm, filterType]);
+  }, [allMovimientos, searchTerm, filterType, dateRange]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginatedMovimientos = useMemo(() => {
@@ -60,7 +85,8 @@ export function MovimientosList() {
     );
   }, [filtered, currentPage]);
 
-  const hasActiveFilters = searchTerm !== "" || filterType !== "all";
+  const hasActiveFilters =
+    searchTerm !== "" || filterType !== "all" || dateRange.from !== undefined;
 
   if (isLoading) {
     return <div className="text-center p-12 text-muted-foreground">Cargando tu estado de cuenta...</div>;
@@ -68,6 +94,19 @@ export function MovimientosList() {
 
   return (
     <div className="space-y-4">
+      {/* Encabezado + Filtro rápido de fecha en esquina superior derecha (mobile) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Estado de Cuenta</h1>
+          <p className="text-sm text-muted-foreground">Historial completo de todas tus transacciones ordenado por fecha.</p>
+        </div>
+        <MobileDateFilterButton
+          dateRange={dateRange}
+          onDateRangeChange={setDateRange}
+          onClear={() => setDateRange({ from: undefined, to: undefined })}
+        />
+      </div>
+
       {/* Filtros */}
       <div className="space-y-2">
         <div className="flex flex-col md:flex-row gap-4 justify-between items-center w-full">
@@ -81,7 +120,7 @@ export function MovimientosList() {
             />
           </div>
 
-          <div className="flex w-full md:w-auto items-center justify-end">
+          <div className="flex w-full md:w-auto items-center justify-end gap-2">
             <Select
               className="w-full sm:w-[160px]"
               value={filterType}
@@ -92,6 +131,49 @@ export function MovimientosList() {
                 { value: "expense", label: "Gastos" },
               ]}
             />
+
+            {/* Selector de fecha (Desktop) */}
+            <div className="hidden md:block">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className="w-[230px] justify-start text-left font-normal bg-background cursor-pointer"
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
+                    {dateRange?.from ? (
+                      dateRange.to ? (
+                        <>
+                          {format(dateRange.from, "LLL dd", { locale: es })} -{" "}
+                          {format(dateRange.to, "LLL dd", { locale: es })}
+                        </>
+                      ) : (
+                        format(dateRange.from, "LLL dd", { locale: es })
+                      )
+                    ) : (
+                      <span className="text-muted-foreground">Filtrar por fecha</span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  className="w-auto p-0 max-w-[calc(100vw-20px)]"
+                  align="end"
+                  collisionPadding={10}
+                >
+                  <Calendar
+                    mode="range"
+                    selected={{
+                      from: dateRange.from,
+                      to: dateRange.to,
+                    }}
+                    onSelect={(range: any) =>
+                      setDateRange({ from: range?.from, to: range?.to })
+                    }
+                    numberOfMonths={1}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
         </div>
 
@@ -105,6 +187,7 @@ export function MovimientosList() {
                 onClick={() => {
                   setSearchTerm("");
                   setFilterType("all");
+                  setDateRange({ from: undefined, to: undefined });
                 }}
                 className="h-8 px-2 text-muted-foreground hover:text-foreground cursor-pointer"
               >

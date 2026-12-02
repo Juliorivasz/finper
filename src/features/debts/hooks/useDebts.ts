@@ -129,6 +129,8 @@ export function useCreateDebtPayment() {
       installment_number,
       description,
       isFullSettlement = false,
+      nextInstallmentsPaid,
+      nextDueDate,
     }: {
       debt_id: string;
       amount: number;
@@ -138,6 +140,8 @@ export function useCreateDebtPayment() {
       installment_number?: number | null;
       description?: string | null;
       isFullSettlement?: boolean;
+      nextInstallmentsPaid?: number;
+      nextDueDate?: string | null;
     }) => {
       const supabase = createClient();
       const effectiveRate = currency === "ARS" ? 1 : (Number(exchange_rate) || 1);
@@ -163,10 +167,21 @@ export function useCreateDebtPayment() {
 
       if (error) throw new Error(error.message);
 
+      const debtPatch: Record<string, any> = {};
       if (isFullSettlement) {
+        debtPatch.status = "paid";
+      }
+      if (nextInstallmentsPaid !== undefined) {
+        debtPatch.installments_paid = nextInstallmentsPaid;
+      }
+      if (nextDueDate !== undefined && !isFullSettlement) {
+        debtPatch.due_date = nextDueDate;
+      }
+
+      if (Object.keys(debtPatch).length > 0) {
         await supabase
           .from("debts")
-          .update({ status: "paid" })
+          .update(debtPatch)
           .eq("id", debt_id);
       }
 
@@ -175,6 +190,46 @@ export function useCreateDebtPayment() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["debts"] });
       queryClient.invalidateQueries({ queryKey: ["balance"] });
+    },
+  });
+}
+
+/**
+ * Actualiza las fechas estimadas de cierre y próximo vencimiento de una deuda/tarjeta
+ * (útil porque en tarjetas y préstamos estas fechas cambian mes a mes según el resumen)
+ */
+export function useUpdateDebtSchedule() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      debt_id,
+      due_date,
+      statement_closing_date,
+    }: {
+      debt_id: string;
+      due_date?: string | null;
+      statement_closing_date?: number | null;
+    }) => {
+      const supabase = createClient();
+      const patch: Record<string, any> = {};
+      if (due_date !== undefined) patch.due_date = due_date || null;
+      if (statement_closing_date !== undefined) {
+        patch.statement_closing_date = statement_closing_date || null;
+      }
+
+      const { data, error } = await supabase
+        .from("debts")
+        .update(patch)
+        .eq("id", debt_id)
+        .select()
+        .single();
+
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["debts"] });
     },
   });
 }

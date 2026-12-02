@@ -201,16 +201,19 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
           )}
 
           <div className="grid grid-cols-3 gap-2">
-            <FormField label="Día Cierre">
-              <Input type="number" min={1} max={31} placeholder="1-31" {...register("statement_closing_date", { valueAsNumber: true })} />
+            <FormField label="Cierre aprox.">
+              <Input type="number" min={1} max={31} placeholder="Día 1-31" {...register("statement_closing_date", { valueAsNumber: true })} />
             </FormField>
-            <FormField label="Vencimiento">
+            <FormField label="Próx. venc.">
               <Input type="date" {...register("due_date")} />
             </FormField>
             <FormField label="TNA %">
               <Input type="number" step="0.01" placeholder="Ej: 45" {...register("interest_rate", { valueAsNumber: true })} />
             </FormField>
           </div>
+          <p className="text-[11px] text-muted-foreground leading-snug">
+            El cierre y vencimiento varían cada mes según el resumen; podrás ajustarlos desde el detalle de la deuda.
+          </p>
         </div>
       )}
 
@@ -225,7 +228,7 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
             </FormField>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
-            <FormField label="Vencimiento" hint="Opcional">
+            <FormField label="Próx. vencimiento" hint="Aprox. / Opcional">
               <Input type="date" {...register("due_date")} />
             </FormField>
             <FormField label="TNA % Anual" hint="Opcional">
@@ -252,7 +255,7 @@ export function DebtForm({ onSuccessCallback }: DebtFormProps) {
             </FormField>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
-            <FormField label="Vencimiento" hint="Opcional">
+            <FormField label="Próx. vencimiento" hint="Aprox. / Opcional">
               <Input type="date" {...register("due_date")} />
             </FormField>
             <FormField label="TNA % Anual" hint="Opcional">

@@ -13,6 +13,7 @@ import { convertToArs, formatMoney } from "@/lib/currency/ratesService";
 import { formatCurrency } from "@/lib/utils";
 import { Loader2, Coins, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
+import { suggestNextMonthDueDate } from "../utils/debtCalculations";
 import { PaymentRateSelector, PaymentRateMode } from "./PaymentRateSelector";
 
 interface PaymentFormProps {
@@ -21,8 +22,10 @@ interface PaymentFormProps {
   currency?: Currency;
   debtExchangeRate?: number;
   debtType?: "payable" | "receivable";
+  dueDate?: string | null;
   installmentAmount?: number;
   currentInstallment?: number;
+  paidInstallments?: number;
   totalInstallments?: number;
   allowsCapitalAmortization?: boolean;
   onSuccessCallback?: () => void;
@@ -32,6 +35,7 @@ interface PaymentValues {
   amount: number;
   description?: string;
   installment_number?: number;
+  next_due_date?: string;
 }
 
 const RATE_MODE_LABELS: Record<PaymentRateMode, string> = {
@@ -50,14 +54,17 @@ export function PaymentForm({
   currency = "ARS",
   debtExchangeRate = 1,
   debtType = "payable",
+  dueDate,
   installmentAmount,
   currentInstallment,
+  paidInstallments = 0,
   totalInstallments,
   onSuccessCallback,
 }: PaymentFormProps) {
   const { mutate: addPayment, isPending } = useCreateDebtPayment();
   const { rates } = useExchangeRates();
   const isForeign = currency !== "ARS";
+  const hasMultiInstallments = Boolean(totalInstallments && totalInstallments > 1);
 
   const getDefaultMode = (): PaymentRateMode => {
     if (currency === "USDT") return "binance_usdt";
@@ -102,10 +109,12 @@ export function PaymentForm({
     defaultValues: {
       amount: "" as unknown as number,
       installment_number: currentInstallment || undefined,
+      next_due_date: hasMultiInstallments ? suggestNextMonthDueDate(dueDate) : "",
     },
   });
 
   const watchedAmount = Number(watch("amount")) || 0;
+  const isWatchedFullSettlement = watchedAmount > 0 && maxAmount - watchedAmount < 0.01;
 
   const onSubmit = (data: PaymentValues) => {
     const amountNum = Number(data.amount);
@@ -138,6 +147,26 @@ export function PaymentForm({
       ? `${baseDesc} · ${RATE_MODE_LABELS[rateMode]} ($${formatCurrency(effectiveRate)})`
       : baseDesc;
 
+    let nextInstallmentsPaid: number | undefined = undefined;
+    if (hasMultiInstallments && totalInstallments) {
+      if (isFullSettlement) {
+        nextInstallmentsPaid = totalInstallments;
+      } else if (installmentAmount && installmentAmount > 0) {
+        const coveredNow = Math.max(
+          data.installment_number ? 1 : 0,
+          Math.floor((clampedAmount + 0.01) / installmentAmount)
+        );
+        if (coveredNow > 0) {
+          nextInstallmentsPaid = Math.min(totalInstallments, paidInstallments + coveredNow);
+        }
+      }
+    }
+
+    const nextDueDate =
+      hasMultiInstallments && !isFullSettlement && data.next_due_date
+        ? new Date(data.next_due_date + "T12:00:00").toISOString()
+        : undefined;
+
     addPayment(
       {
         debt_id: debtId,
@@ -148,6 +177,8 @@ export function PaymentForm({
         installment_number: data.installment_number || null,
         description: finalDescription,
         isFullSettlement,
+        nextInstallmentsPaid,
+        nextDueDate,
       },
       {
         onSuccess: () => {
@@ -256,12 +287,26 @@ export function PaymentForm({
         />
       </FormField>
 
-      <FormField label="Detalle o nota" hint="Opcional">
-        <Input
-          placeholder="Ej: Pago transferencia, abono quincenal..."
-          {...register("description")}
-        />
-      </FormField>
+      {hasMultiInstallments && !isWatchedFullSettlement ? (
+        <div className="grid grid-cols-2 gap-2.5">
+          <FormField label="Detalle o nota" hint="Opcional">
+            <Input
+              placeholder="Ej: Pago cuota..."
+              {...register("description")}
+            />
+          </FormField>
+          <FormField label="Próx. venc. (aprox.)" hint="Opcional">
+            <Input type="date" {...register("next_due_date")} />
+          </FormField>
+        </div>
+      ) : (
+        <FormField label="Detalle o nota" hint="Opcional">
+          <Input
+            placeholder="Ej: Pago transferencia, abono quincenal..."
+            {...register("description")}
+          />
+        </FormField>
+      )}
 
       <Button
         type="submit"

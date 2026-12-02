@@ -1,6 +1,10 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
 import { useGetDebts } from "../hooks/useDebts";
 import { parseLocalDate } from "@/lib/utils";
 import {
@@ -16,6 +20,7 @@ import { DebtEntityBarChart } from "./DebtEntityBarChart";
 import { DebtLiquidationDonutChart } from "./DebtLiquidationDonutChart";
 
 export function AdvancedDebtCharts() {
+  const router = useRouter();
   const { data: debts, isLoading } = useGetDebts();
 
   // Fecha actual como string "YYYY-MM-DD"
@@ -93,6 +98,35 @@ export function AdvancedDebtCharts() {
 
   return (
     <div className="space-y-6">
+      {/* Encabezado + Filtro rápido de fecha de corte en esquina superior derecha (mobile) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Button variant="ghost" size="icon" onClick={() => router.push("/deudas")} className="shrink-0 cursor-pointer">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">Análisis de Deudas</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 truncate">Explora tus datos financieros en detalle.</p>
+          </div>
+        </div>
+        <MobileDateFilterButton
+          mode="single"
+          selectedDate={cutoffDate}
+          onDateChange={(date) => {
+            if (date) {
+              const y = date.getFullYear();
+              const m = String(date.getMonth() + 1).padStart(2, "0");
+              const d = String(date.getDate()).padStart(2, "0");
+              setCutoffDateStr(`${y}-${m}-${d}`);
+            }
+          }}
+          onClear={() => setCutoffDateStr(todayStr)}
+          isActive={!isTodayCutoff}
+          clearLabel="Hoy"
+          headerTitle="Foto acumulada al"
+        />
+      </div>
+
       {/* 1. Barra de Filtros y Control de Corte Temporal */}
       <DebtChartsFilterBar
         typeFilter={typeFilter}

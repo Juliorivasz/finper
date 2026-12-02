@@ -10,6 +10,7 @@ import { useBalance } from "@/hooks/useBalance";
 import { useGetIncomes, useDeleteIncome } from "../hooks/useIncomes";
 import { Income } from "../types";
 import { calculateIncomeAverages } from "../utils/incomeCalculations";
+import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
 import { IncomeSummaryCard } from "./IncomeSummaryCard";
 import { IncomeFilterBar } from "./IncomeFilterBar";
 import { IncomeTable } from "./IncomeTable";
@@ -111,6 +112,21 @@ export function IncomeList() {
 
   return (
     <div className="space-y-4">
+      {/* Encabezado + Filtro rápido de fecha en esquina superior derecha (mobile) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Ingresos</h1>
+          <p className="text-sm text-muted-foreground">
+            Lleva el control de todas tus fuentes de dinero.
+          </p>
+        </div>
+        <MobileDateFilterButton
+          dateRange={dateRange}
+          onDateRangeChange={setDateRange}
+          onClear={() => setDateRange({ from: undefined, to: undefined })}
+        />
+      </div>
+
       {/* Resumen KPI */}
       <IncomeSummaryCard
         ingresosMes={ingresosMes}

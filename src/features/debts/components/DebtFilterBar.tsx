@@ -15,6 +15,7 @@ interface DebtFilterBarProps {
   onModalityFilterChange: (value: string) => void;
   sortBy: string;
   onSortByChange: (value: string) => void;
+  hasDateFilter?: boolean;
   onClearFilters: () => void;
   resultsCount: number;
 }
@@ -49,11 +50,16 @@ export function DebtFilterBar({
   onModalityFilterChange,
   sortBy,
   onSortByChange,
+  hasDateFilter = false,
   onClearFilters,
   resultsCount,
 }: DebtFilterBarProps) {
   const hasActiveFilters =
-    searchTerm !== "" || typeFilter !== "all" || modalityFilter !== "all" || sortBy !== "due_date_asc";
+    searchTerm !== "" ||
+    typeFilter !== "all" ||
+    modalityFilter !== "all" ||
+    sortBy !== "due_date_asc" ||
+    hasDateFilter;
 
   return (
     <div className="space-y-2">

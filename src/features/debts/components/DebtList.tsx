@@ -7,14 +7,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { parseLocalDate, calculateOverdueInterest } from "@/lib/utils";
 import { useGetDebts, useDeleteDebt, Debt } from "../hooks/useDebts";
-import { calculateInstallmentMetrics } from "../utils/debtCalculations";
+import { calculateInstallmentMetrics, resolveInstallmentsPaid } from "../utils/debtCalculations";
 import { calculateDebtVelocityAndAverages } from "../utils/debtAveragesCalculations";
 import { DebtSummaryCards } from "./DebtSummaryCards";
 import { DebtVelocityPanel } from "./DebtVelocityPanel";
 import { DebtFilterBar } from "./DebtFilterBar";
 import { DebtTable, ProcessedDebt } from "./DebtTable";
 import { DebtMobileList } from "./DebtMobileList";
+import { DebtDetailDialog } from "./DebtDetailDialog";
 import { DebtPaymentHistoryDialog } from "./DebtPaymentHistoryDialog";
+import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
 import { DebtPaymentDialog, DebtToPayInfo } from "./DebtPaymentDialog";
 import { DebtAddChargeDialog } from "./DebtAddChargeDialog";
 import { DebtDeleteDialog } from "./DebtDeleteDialog";
@@ -26,6 +28,7 @@ export function DebtList() {
   const { mutate: deleteDebt, isPending: isDeleting } = useDeleteDebt();
 
   // Modales
+  const [selectedDebtId, setSelectedDebtId] = useState<string | null>(null);
   const [debtToDelete, setDebtToDelete] = useState<string | null>(null);
   const [debtToPay, setDebtToPay] = useState<DebtToPayInfo | null>(null);
   const [debtToAddCharge, setDebtToAddCharge] = useState<Debt | null>(null);
@@ -37,6 +40,10 @@ export function DebtList() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [modalityFilter, setModalityFilter] = useState("all");
   const [sortBy, setSortBy] = useState("due_date_asc");
+  const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
+    from: undefined,
+    to: undefined,
+  });
 
   // Procesamiento de datos de deuda e intereses
   const processedDebts = useMemo<ProcessedDebt[]>(() => {
@@ -98,6 +105,24 @@ export function DebtList() {
       );
     }
 
+    if (dateRange.from || dateRange.to) {
+      result = result.filter((d) => {
+        const refDate = parseLocalDate(d.due_date || d.created_at);
+        refDate.setHours(0, 0, 0, 0);
+        if (dateRange.from) {
+          const fromDate = new Date(dateRange.from);
+          fromDate.setHours(0, 0, 0, 0);
+          if (refDate < fromDate) return false;
+        }
+        if (dateRange.to) {
+          const toDate = new Date(dateRange.to);
+          toDate.setHours(0, 0, 0, 0);
+          if (refDate > toDate) return false;
+        }
+        return true;
+      });
+    }
+
     result.sort((a, b) => {
       const aIsPending = a.pending > 0;
       const bIsPending = b.pending > 0;
@@ -118,7 +143,7 @@ export function DebtList() {
     });
 
     return result;
-  }, [processedDebts, typeFilter, modalityFilter, searchTerm, sortBy]);
+  }, [processedDebts, typeFilter, modalityFilter, searchTerm, sortBy, dateRange]);
 
   // Totales homogeneizados en ARS
   const { porPagar, porCobrar } = useMemo(() => {
@@ -153,9 +178,15 @@ export function DebtList() {
     );
   }, [filteredAndSortedDebts, currentPage]);
 
+  const selectedDebt = useMemo(
+    () => processedDebts.find((d) => d.id === selectedDebtId) || null,
+    [processedDebts, selectedDebtId]
+  );
+
   const handleOpenPay = (debt: ProcessedDebt) => {
+    const paidInstallments = resolveInstallmentsPaid(debt, debt.paid || 0);
     const installmentMetrics = debt.installments_total && debt.installments_total > 1
-      ? calculateInstallmentMetrics(debt.amount, debt.installments_total, debt.installments_paid || 0)
+      ? calculateInstallmentMetrics(debt.amount, debt.installments_total, paidInstallments)
       : undefined;
 
     setDebtToPay({
@@ -164,8 +195,10 @@ export function DebtList() {
       currency: debt.currency || "ARS",
       debtExchangeRate: debt.exchange_rate || 1,
       debtType: debt.type,
+      dueDate: debt.due_date,
       installmentAmount: installmentMetrics?.installmentAmount,
       currentInstallment: installmentMetrics?.currentInstallment,
+      paidInstallments,
       totalInstallments: debt.installments_total,
       allowsCapitalAmortization: debt.allows_capital_amortization,
     });
@@ -200,6 +233,25 @@ export function DebtList() {
 
   return (
     <div className="space-y-6">
+      {/* Encabezado + Filtro rápido de fecha en esquina superior derecha (mobile) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Gestión de Deudas</h1>
+          <p className="text-sm text-muted-foreground">Lleva el control exacto de a quién le debes y quién te debe dinero.</p>
+        </div>
+        <MobileDateFilterButton
+          dateRange={dateRange}
+          onDateRangeChange={(range) => {
+            setDateRange(range);
+            setCurrentPage(1);
+          }}
+          onClear={() => {
+            setDateRange({ from: undefined, to: undefined });
+            setCurrentPage(1);
+          }}
+        />
+      </div>
+
       {/* Diálogos modales desacoplados */}
       <DebtDeleteDialog
         debtId={debtToDelete}
@@ -222,6 +274,15 @@ export function DebtList() {
       <DebtPaymentHistoryDialog
         debt={debtHistoryToView}
         onClose={() => setDebtHistoryToView(null)}
+      />
+
+      <DebtDetailDialog
+        debt={selectedDebt}
+        today={today}
+        onClose={() => setSelectedDebtId(null)}
+        onPayDebt={handleOpenPay}
+        onAddCharge={setDebtToAddCharge}
+        onViewHistory={setDebtHistoryToView}
       />
 
       {/* Tarjetas KPI */}
@@ -255,11 +316,13 @@ export function DebtList() {
           setSortBy(val);
           setCurrentPage(1);
         }}
+        hasDateFilter={Boolean(dateRange.from || dateRange.to)}
         onClearFilters={() => {
           setSearchTerm("");
           setTypeFilter("all");
           setModalityFilter("all");
           setSortBy("due_date_asc");
+          setDateRange({ from: undefined, to: undefined });
           setCurrentPage(1);
         }}
         resultsCount={filteredAndSortedDebts.length}
@@ -275,6 +338,7 @@ export function DebtList() {
           <DebtTable
             debts={paginatedDebts}
             today={today}
+            onSelectDebt={(debt) => setSelectedDebtId(debt.id)}
             onViewHistory={setDebtHistoryToView}
             onPayDebt={handleOpenPay}
             onAddCharge={setDebtToAddCharge}
@@ -283,6 +347,7 @@ export function DebtList() {
           <DebtMobileList
             debts={paginatedDebts}
             today={today}
+            onSelectDebt={(debt) => setSelectedDebtId(debt.id)}
             onViewHistory={setDebtHistoryToView}
             onPayDebt={handleOpenPay}
             onAddCharge={setDebtToAddCharge}

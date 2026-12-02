@@ -10,8 +10,10 @@ export interface DebtToPayInfo {
   currency?: Currency;
   debtExchangeRate?: number;
   debtType?: "payable" | "receivable";
+  dueDate?: string | null;
   installmentAmount?: number;
   currentInstallment?: number;
+  paidInstallments?: number;
   totalInstallments?: number;
   allowsCapitalAmortization?: boolean;
 }
@@ -42,8 +44,10 @@ export function DebtPaymentDialog({
             currency={debtToPay.currency || "ARS"}
             debtExchangeRate={debtToPay.debtExchangeRate || 1}
             debtType={debtToPay.debtType || "payable"}
+            dueDate={debtToPay.dueDate}
             installmentAmount={debtToPay.installmentAmount}
             currentInstallment={debtToPay.currentInstallment}
+            paidInstallments={debtToPay.paidInstallments}
             totalInstallments={debtToPay.totalInstallments}
             allowsCapitalAmortization={debtToPay.allowsCapitalAmortization}
             onSuccessCallback={onClose}
