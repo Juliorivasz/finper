@@ -7,13 +7,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { parseLocalDate, calculateOverdueInterest } from "@/lib/utils";
 import { useGetDebts, useDeleteDebt, Debt } from "../hooks/useDebts";
-import { calculateInstallmentMetrics } from "../utils/debtCalculations";
+import { calculateInstallmentMetrics, resolveInstallmentsPaid } from "../utils/debtCalculations";
 import { calculateDebtVelocityAndAverages } from "../utils/debtAveragesCalculations";
 import { DebtSummaryCards } from "./DebtSummaryCards";
 import { DebtVelocityPanel } from "./DebtVelocityPanel";
 import { DebtFilterBar } from "./DebtFilterBar";
 import { DebtTable, ProcessedDebt } from "./DebtTable";
 import { DebtMobileList } from "./DebtMobileList";
+import { DebtDetailDialog } from "./DebtDetailDialog";
 import { DebtPaymentHistoryDialog } from "./DebtPaymentHistoryDialog";
 import { DebtPaymentDialog, DebtToPayInfo } from "./DebtPaymentDialog";
 import { DebtAddChargeDialog } from "./DebtAddChargeDialog";
@@ -26,6 +27,7 @@ export function DebtList() {
   const { mutate: deleteDebt, isPending: isDeleting } = useDeleteDebt();
 
   // Modales
+  const [selectedDebtId, setSelectedDebtId] = useState<string | null>(null);
   const [debtToDelete, setDebtToDelete] = useState<string | null>(null);
   const [debtToPay, setDebtToPay] = useState<DebtToPayInfo | null>(null);
   const [debtToAddCharge, setDebtToAddCharge] = useState<Debt | null>(null);
@@ -153,9 +155,15 @@ export function DebtList() {
     );
   }, [filteredAndSortedDebts, currentPage]);
 
+  const selectedDebt = useMemo(
+    () => processedDebts.find((d) => d.id === selectedDebtId) || null,
+    [processedDebts, selectedDebtId]
+  );
+
   const handleOpenPay = (debt: ProcessedDebt) => {
+    const paidInstallments = resolveInstallmentsPaid(debt, debt.paid || 0);
     const installmentMetrics = debt.installments_total && debt.installments_total > 1
-      ? calculateInstallmentMetrics(debt.amount, debt.installments_total, debt.installments_paid || 0)
+      ? calculateInstallmentMetrics(debt.amount, debt.installments_total, paidInstallments)
       : undefined;
 
     setDebtToPay({
@@ -164,8 +172,10 @@ export function DebtList() {
       currency: debt.currency || "ARS",
       debtExchangeRate: debt.exchange_rate || 1,
       debtType: debt.type,
+      dueDate: debt.due_date,
       installmentAmount: installmentMetrics?.installmentAmount,
       currentInstallment: installmentMetrics?.currentInstallment,
+      paidInstallments,
       totalInstallments: debt.installments_total,
       allowsCapitalAmortization: debt.allows_capital_amortization,
     });
@@ -224,6 +234,15 @@ export function DebtList() {
         onClose={() => setDebtHistoryToView(null)}
       />
 
+      <DebtDetailDialog
+        debt={selectedDebt}
+        today={today}
+        onClose={() => setSelectedDebtId(null)}
+        onPayDebt={handleOpenPay}
+        onAddCharge={setDebtToAddCharge}
+        onViewHistory={setDebtHistoryToView}
+      />
+
       {/* Tarjetas KPI */}
       <DebtSummaryCards porPagar={porPagar} porCobrar={porCobrar} />
 
@@ -275,6 +294,7 @@ export function DebtList() {
           <DebtTable
             debts={paginatedDebts}
             today={today}
+            onSelectDebt={(debt) => setSelectedDebtId(debt.id)}
             onViewHistory={setDebtHistoryToView}
             onPayDebt={handleOpenPay}
             onAddCharge={setDebtToAddCharge}
@@ -283,6 +303,7 @@ export function DebtList() {
           <DebtMobileList
             debts={paginatedDebts}
             today={today}
+            onSelectDebt={(debt) => setSelectedDebtId(debt.id)}
             onViewHistory={setDebtHistoryToView}
             onPayDebt={handleOpenPay}
             onAddCharge={setDebtToAddCharge}

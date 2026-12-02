@@ -16,7 +16,11 @@ import {
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
 import { formatMoney } from "@/lib/currency/ratesService";
 import { Debt } from "../types";
-import { getCardDisplayTitle, calculateInstallmentMetrics } from "../utils/debtCalculations";
+import {
+  getCardDisplayTitle,
+  calculateInstallmentMetrics,
+  resolveInstallmentsPaid,
+} from "../utils/debtCalculations";
 
 export type ProcessedDebt = Debt & {
   debt_payments: any[];
@@ -30,6 +34,7 @@ export type ProcessedDebt = Debt & {
 interface DebtTableProps {
   debts: ProcessedDebt[];
   today: Date;
+  onSelectDebt: (debt: ProcessedDebt) => void;
   onViewHistory: (debt: ProcessedDebt) => void;
   onPayDebt: (debt: ProcessedDebt) => void;
   onAddCharge: (debt: ProcessedDebt) => void;
@@ -39,6 +44,7 @@ interface DebtTableProps {
 export function DebtTable({
   debts,
   today,
+  onSelectDebt,
   onViewHistory,
   onPayDebt,
   onAddCharge,
@@ -63,12 +69,17 @@ export function DebtTable({
               debt.pending > 0 && debt.due_date && parseLocalDate(debt.due_date) < today;
 
             const displayTitle = getCardDisplayTitle(debt);
+            const paidInstallments = resolveInstallmentsPaid(debt, debt.paid || 0);
             const installmentInfo = debt.installments_total && debt.installments_total > 1
-              ? calculateInstallmentMetrics(debt.amount, debt.installments_total, debt.installments_paid || 0)
+              ? calculateInstallmentMetrics(debt.amount, debt.installments_total, paidInstallments)
               : null;
 
             return (
-              <TableRow key={debt.id} className="group">
+              <TableRow
+                key={debt.id}
+                className="group cursor-pointer"
+                onClick={() => onSelectDebt(debt)}
+              >
                 {/* 1. Descripción & Vencimiento */}
                 <TableCell className="px-6 py-4 font-medium max-w-[240px] truncate">
                   <span className="text-foreground font-semibold block truncate">
@@ -118,10 +129,18 @@ export function DebtTable({
                     ) : (
                       <Badge variant="warning">Pendiente</Badge>
                     )}
-                    {installmentInfo && (
-                      <span className="text-[11px] text-muted-foreground font-medium">
-                        Cuota {installmentInfo.currentInstallment}/{debt.installments_total}
-                      </span>
+                    {installmentInfo && debt.pending > 0 && (
+                      <div className="flex flex-col">
+                        <span className="text-[11px] text-muted-foreground font-medium">
+                          Próx: Cuota {installmentInfo.currentInstallment}/{debt.installments_total}
+                        </span>
+                        <span className="text-[10px] text-primary font-semibold">
+                          {formatMoney(
+                            Math.min(debt.pending, installmentInfo.installmentAmount),
+                            (debt.currency as any) || "ARS"
+                          )}
+                        </span>
+                      </div>
                     )}
                   </div>
                 </TableCell>
@@ -166,7 +185,10 @@ export function DebtTable({
                 </TableCell>
 
                 {/* 6. Acciones */}
-                <TableCell className="px-6 py-4 text-center">
+                <TableCell
+                  className="px-6 py-4 text-center"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <div className="flex justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Button
                       variant="ghost"

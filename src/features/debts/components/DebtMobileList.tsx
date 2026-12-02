@@ -8,11 +8,16 @@ import { Badge } from "@/components/ui/badge";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
 import { formatMoney } from "@/lib/currency/ratesService";
 import { ProcessedDebt } from "./DebtTable";
-import { getCardDisplayTitle, calculateInstallmentMetrics } from "../utils/debtCalculations";
+import {
+  getCardDisplayTitle,
+  calculateInstallmentMetrics,
+  resolveInstallmentsPaid,
+} from "../utils/debtCalculations";
 
 interface DebtMobileListProps {
   debts: ProcessedDebt[];
   today: Date;
+  onSelectDebt: (debt: ProcessedDebt) => void;
   onViewHistory: (debt: ProcessedDebt) => void;
   onPayDebt: (debt: ProcessedDebt) => void;
   onAddCharge: (debt: ProcessedDebt) => void;
@@ -22,6 +27,7 @@ interface DebtMobileListProps {
 export function DebtMobileList({
   debts,
   today,
+  onSelectDebt,
   onViewHistory,
   onPayDebt,
   onAddCharge,
@@ -34,12 +40,17 @@ export function DebtMobileList({
           debt.pending > 0 && debt.due_date && parseLocalDate(debt.due_date) < today;
 
         const displayTitle = getCardDisplayTitle(debt);
+        const paidInstallments = resolveInstallmentsPaid(debt, debt.paid || 0);
         const installmentInfo = debt.installments_total && debt.installments_total > 1
-          ? calculateInstallmentMetrics(debt.amount, debt.installments_total, debt.installments_paid || 0)
+          ? calculateInstallmentMetrics(debt.amount, debt.installments_total, paidInstallments)
           : null;
 
         return (
-          <div key={debt.id} className="p-4 space-y-3 bg-card">
+          <div
+            key={debt.id}
+            onClick={() => onSelectDebt(debt)}
+            className="p-4 space-y-3 bg-card hover:bg-muted/25 transition-colors cursor-pointer"
+          >
             {/* Header: Título, Modalidad y Monto */}
             <div className="flex justify-between items-start gap-2">
               <div className="flex-1 min-w-0 pr-2">
@@ -110,14 +121,22 @@ export function DebtMobileList({
                 ) : (
                   <Badge variant="warning">Pendiente</Badge>
                 )}
-                {installmentInfo && (
+                {installmentInfo && debt.pending > 0 && (
                   <span className="text-xs text-muted-foreground font-medium">
-                    Cuota {installmentInfo.currentInstallment}/{debt.installments_total}
+                    Próx: C.{installmentInfo.currentInstallment}/{debt.installments_total} (
+                    {formatMoney(
+                      Math.min(debt.pending, installmentInfo.installmentAmount),
+                      (debt.currency as any) || "ARS"
+                    )}
+                    )
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-1">
+              <div
+                className="flex items-center gap-1"
+                onClick={(e) => e.stopPropagation()}
+              >
                 {/* Botón Sumar consumo */}
                 <Button
                   variant="outline"
