@@ -72,7 +72,11 @@ export function InvestmentTable({
                   </div>
                   <span className="text-xs text-muted-foreground block truncate mt-0.5">
                     {inv.platform || "Sin plataforma"}
-                    {inv.expected_tna ? ` · TNA ${inv.expected_tna}%` : ""}
+                    {inv.tnaProjection
+                      ? ` · TNA ${inv.tnaProjection.tna}% (~+${formatMoney(inv.tnaProjection.monthlyYieldNative, currency)}/mes)`
+                      : inv.expected_tna
+                      ? ` · TNA ${inv.expected_tna}%`
+                      : ""}
                   </span>
                 </TableCell>
 
@@ -110,6 +114,11 @@ export function InvestmentTable({
                         ? `≈ $${formatCurrency(inv.currentValueArs)}`
                         : `≈ US$ ${formatCurrency(inv.currentValueUsd)}`}
                     </span>
+                    {inv.liveCryptoEstimate?.needsSync && (
+                      <span className="text-[10px] font-medium text-blue-500 mt-0.5">
+                        Binance: {formatMoney(inv.liveCryptoEstimate.estimatedValueNative, currency)}
+                      </span>
+                    )}
                   </div>
                 </TableCell>
 

@@ -67,6 +67,11 @@ export function InvestmentMobileList({
                     ? `≈ $${formatCurrency(inv.currentValueArs)}`
                     : `≈ US$ ${formatCurrency(inv.currentValueUsd)}`}
                 </span>
+                {inv.liveCryptoEstimate?.needsSync && (
+                  <span className="text-[10px] font-medium text-blue-500 whitespace-nowrap mt-0.5">
+                    Binance: {formatMoney(inv.liveCryptoEstimate.estimatedValueNative, currency)}
+                  </span>
+                )}
               </div>
             </div>
 

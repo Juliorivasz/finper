@@ -56,6 +56,37 @@ export interface Investment {
   investment_transactions?: InvestmentTransaction[];
 }
 
+export interface TnaProjection {
+  tna: number;
+  dailyYieldNative: number;
+  monthlyYieldNative: number;
+  annualYieldNative: number;
+  dailyYieldArs: number;
+  monthlyYieldArs: number;
+  annualYieldArs: number;
+  dailyYieldUsd: number;
+  monthlyYieldUsd: number;
+  annualYieldUsd: number;
+  daysSinceLastEvent: number;
+  accruedEstimatedNative: number;
+  accruedEstimatedArs: number;
+  accruedEstimatedUsd: number;
+  daysUntilMaturity: number | null;
+  isMatured: boolean;
+}
+
+export interface LiveCryptoEstimate {
+  ticker: string;
+  unitPriceUsd: number;
+  quantity: number;
+  estimatedValueNative: number;
+  estimatedValueArs: number;
+  estimatedValueUsd: number;
+  deltaNative: number;
+  deltaPct: number;
+  needsSync: boolean;
+}
+
 export interface ProcessedInvestment extends Investment {
   currentValueArs: number;
   currentValueUsd: number;
@@ -70,6 +101,9 @@ export interface ProcessedInvestment extends Investment {
   realGainPct: number;
   totalYieldsNative: number;
   transactionsCount: number;
+  // Fase 2: Proyección de TNA y Valuación en Vivo Binance
+  tnaProjection?: TnaProjection | null;
+  liveCryptoEstimate?: LiveCryptoEstimate | null;
 }
 
 export interface PortfolioSummary {

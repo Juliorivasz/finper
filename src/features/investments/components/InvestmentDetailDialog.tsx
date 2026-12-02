@@ -19,11 +19,14 @@ import {
   InvestmentTxType,
   ProcessedInvestment,
 } from "../types";
+import { InvestmentInsightsStrip } from "./InvestmentInsightsStrip";
 
 interface InvestmentDetailDialogProps {
   investment: ProcessedInvestment | null;
   onClose: () => void;
   onAction: (inv: ProcessedInvestment, type: InvestmentTxType) => void;
+  isSyncingCrypto?: boolean;
+  onSyncCrypto?: (inv: ProcessedInvestment) => void;
 }
 
 const TX_LABELS: Record<InvestmentTxType, string> = {
@@ -37,6 +40,8 @@ export function InvestmentDetailDialog({
   investment,
   onClose,
   onAction,
+  isSyncingCrypto = false,
+  onSyncCrypto,
 }: InvestmentDetailDialogProps) {
   if (!investment) return null;
 
@@ -143,6 +148,13 @@ export function InvestmentDetailDialog({
               )}
             </div>
           )}
+
+          {/* Proyección TNA y Cotización Cripto en Vivo (Fase 2) */}
+          <InvestmentInsightsStrip
+            investment={investment}
+            isSyncingCrypto={isSyncingCrypto}
+            onSyncCrypto={onSyncCrypto}
+          />
 
           {/* Historial Inmutable (Registro en el Tiempo) */}
           <div className="space-y-2">

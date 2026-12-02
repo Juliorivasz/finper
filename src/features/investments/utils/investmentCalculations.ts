@@ -1,8 +1,12 @@
 import { Currency, ExchangeRates } from "@/lib/currency/types";
+import { normalizeCryptoTicker } from "@/lib/currency/cryptoPricesService";
+import { parseLocalDate } from "@/lib/utils";
 import {
   Investment,
+  LiveCryptoEstimate,
   ProcessedInvestment,
   PortfolioSummary,
+  TnaProjection,
 } from "../types";
 
 /**
@@ -49,12 +53,144 @@ export function computeFrozenArsAndUsd(
 }
 
 /**
+ * Calcula la proyección automática de intereses basada en la TNA (Tasa Nominal Anual)
+ * de la posición activa: diario, mensual (30d), anual (365d) y devengado desde el último evento.
+ */
+export function calculateTnaProjection(
+  inv: Investment,
+  rates: ExchangeRates
+): TnaProjection | null {
+  const tna = Number(inv.expected_tna) || 0;
+  const principal = Number(inv.current_value) || 0;
+  if (inv.status !== "active" || tna <= 0 || principal <= 0) return null;
+
+  const currency = (inv.currency as Currency) || "ARS";
+  const blueRate = rates.blue > 0 ? rates.blue : 1350;
+  const liveRate = getLiveRateForCurrency(currency, rates);
+
+  const toArs = (nativeAmt: number) =>
+    currency === "ARS" ? nativeAmt : Number((nativeAmt * liveRate).toFixed(2));
+  const toUsd = (nativeAmt: number) =>
+    currency === "ARS" ? Number((nativeAmt / blueRate).toFixed(2)) : nativeAmt;
+
+  const annualYieldNative = Number((principal * (tna / 100)).toFixed(2));
+  const dailyYieldNative = Number((annualYieldNative / 365).toFixed(2));
+  const monthlyYieldNative = Number((annualYieldNative / 12).toFixed(2));
+
+  // Último evento relevante (para estimar intereses devengados desde la última actualización)
+  const txs = inv.investment_transactions || [];
+  let lastEventMs = parseLocalDate(inv.created_at).getTime();
+  for (const tx of txs) {
+    const txMs = parseLocalDate(tx.date || tx.created_at).getTime();
+    if (txMs > lastEventMs) lastEventMs = txMs;
+  }
+
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+  let effectiveEndMs = todayMidnight;
+  let daysUntilMaturity: number | null = null;
+  let isMatured = false;
+
+  if (inv.maturity_date) {
+    const matDate = parseLocalDate(inv.maturity_date);
+    const matMidnight = new Date(
+      matDate.getFullYear(),
+      matDate.getMonth(),
+      matDate.getDate()
+    ).getTime();
+    daysUntilMaturity = Math.round((matMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+    isMatured = daysUntilMaturity <= 0;
+    if (matMidnight < effectiveEndMs) {
+      effectiveEndMs = matMidnight;
+    }
+  }
+
+  const rawDays = Math.max(0, Math.floor((effectiveEndMs - lastEventMs) / (1000 * 60 * 60 * 24)));
+  const accruedEstimatedNative = Number(((principal * (tna / 100) * rawDays) / 365).toFixed(2));
+
+  return {
+    tna,
+    dailyYieldNative,
+    monthlyYieldNative,
+    annualYieldNative,
+    dailyYieldArs: toArs(dailyYieldNative),
+    monthlyYieldArs: toArs(monthlyYieldNative),
+    annualYieldArs: toArs(annualYieldNative),
+    dailyYieldUsd: toUsd(dailyYieldNative),
+    monthlyYieldUsd: toUsd(monthlyYieldNative),
+    annualYieldUsd: toUsd(annualYieldNative),
+    daysSinceLastEvent: rawDays,
+    accruedEstimatedNative,
+    accruedEstimatedArs: toArs(accruedEstimatedNative),
+    accruedEstimatedUsd: toUsd(accruedEstimatedNative),
+    daysUntilMaturity,
+    isMatured,
+  };
+}
+
+/**
+ * Calcula una estimación de valuación en vivo a partir del precio spot de Binance
+ * para posiciones cripto con ticker y cantidad de unidades registrada (> 0).
+ */
+export function computeLiveCryptoEstimate(
+  inv: Investment,
+  cryptoPrices: Record<string, number> | undefined,
+  rates: ExchangeRates
+): LiveCryptoEstimate | null {
+  if (inv.status !== "active" || !cryptoPrices) return null;
+  if (inv.asset_type !== "crypto") return null;
+
+  const ticker = normalizeCryptoTicker(inv.ticker);
+  const qty = Number(inv.quantity) || 0;
+  if (!ticker || qty <= 0) return null;
+
+  const unitPriceUsd = cryptoPrices[ticker];
+  if (!unitPriceUsd || unitPriceUsd <= 0) return null;
+
+  const currency = (inv.currency as Currency) || "USD";
+  const usdtArs = rates.usdt > 0 ? rates.usdt : rates.blue > 0 ? rates.blue : 1350;
+  const blueRate = rates.blue > 0 ? rates.blue : 1350;
+
+  const estimatedValueUsd = Number((qty * unitPriceUsd).toFixed(2));
+  const estimatedValueArs = Number((estimatedValueUsd * usdtArs).toFixed(2));
+  const estimatedValueNative =
+    currency === "ARS"
+      ? estimatedValueArs
+      : currency === "USD"
+      ? Number((estimatedValueUsd * (usdtArs / blueRate)).toFixed(2))
+      : estimatedValueUsd;
+
+  const currentVal = Number(inv.current_value) || 0;
+  const deltaNative = Number((estimatedValueNative - currentVal).toFixed(2));
+  const deltaPct =
+    currentVal > 0 ? Number(((deltaNative / currentVal) * 100).toFixed(1)) : 0;
+
+  // Consideramos que requiere sincronizar si difiere al menos 0.5% o más de $1 / US$ 0.50
+  const threshold = currency === "ARS" ? 500 : 0.5;
+  const needsSync = Math.abs(deltaNative) >= threshold && Math.abs(deltaPct) >= 0.5;
+
+  return {
+    ticker,
+    unitPriceUsd,
+    quantity: qty,
+    estimatedValueNative,
+    estimatedValueArs,
+    estimatedValueUsd,
+    deltaNative,
+    deltaPct,
+    needsSync,
+  };
+}
+
+/**
  * Enriquece una posición con valuación actual en ARS/USD, ganancia nominal en ARS
  * y ganancia REAL en USD (poder adquisitivo frente a la inflación/devaluación).
  */
 export function processInvestment(
   inv: Investment,
-  rates: ExchangeRates
+  rates: ExchangeRates,
+  cryptoPrices?: Record<string, number>
 ): ProcessedInvestment {
   const currency = (inv.currency as Currency) || "ARS";
   const blueRate = rates.blue > 0 ? rates.blue : 1350;
@@ -92,6 +228,9 @@ export function processInvestment(
     .filter((t) => t.type === "yield")
     .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
+  const tnaProjection = calculateTnaProjection(inv, rates);
+  const liveCryptoEstimate = computeLiveCryptoEstimate(inv, cryptoPrices, rates);
+
   return {
     ...inv,
     currentValueArs,
@@ -104,6 +243,8 @@ export function processInvestment(
     realGainPct,
     totalYieldsNative,
     transactionsCount: txs.length,
+    tnaProjection,
+    liveCryptoEstimate,
   };
 }
 

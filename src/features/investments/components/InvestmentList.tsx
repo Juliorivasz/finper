@@ -1,7 +1,16 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Search, X, CalendarIcon, Loader2 } from "lucide-react";
+import Link from "next/link";
+import {
+  Search,
+  X,
+  CalendarIcon,
+  Loader2,
+  PieChart as PieChartIcon,
+  Radio,
+  RefreshCw,
+} from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
@@ -15,9 +24,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
-import { parseLocalDate } from "@/lib/utils";
+import { formatCurrency, parseLocalDate } from "@/lib/utils";
+import { Currency } from "@/lib/currency/types";
 import { useExchangeRates } from "@/lib/currency/useExchangeRates";
-import { useGetInvestments, useDeleteInvestment } from "../hooks/useInvestments";
+import { useCryptoPrices } from "@/lib/currency/useCryptoPrices";
+import {
+  useGetInvestments,
+  useDeleteInvestment,
+  useAddInvestmentMovement,
+} from "../hooks/useInvestments";
 import {
   ASSET_TYPE_CONFIG,
   InvestmentTxType,
@@ -26,6 +41,7 @@ import {
 import {
   processInvestment,
   calculatePortfolioSummary,
+  getLiveRateForCurrency,
 } from "../utils/investmentCalculations";
 import { InvestmentSummaryCard } from "./InvestmentSummaryCard";
 import { InvestmentTable } from "./InvestmentTable";
@@ -52,7 +68,18 @@ const STATUS_FILTER_OPTIONS = [
 export function InvestmentList() {
   const { data: investments, isLoading } = useGetInvestments();
   const { mutate: deleteInvestment, isPending: isDeleting } = useDeleteInvestment();
+  const { mutateAsync: addMovement } = useAddInvestmentMovement();
   const { rates } = useExchangeRates();
+  const [isSyncingCrypto, setIsSyncingCrypto] = useState(false);
+
+  const cryptoTickers = useMemo(
+    () =>
+      (investments || [])
+        .filter((i) => i.asset_type === "crypto" && i.status === "active" && i.ticker)
+        .map((i) => i.ticker),
+    [investments]
+  );
+  const { prices: cryptoPrices } = useCryptoPrices(cryptoTickers);
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState("");
@@ -78,8 +105,68 @@ export function InvestmentList() {
 
   const processed = useMemo<ProcessedInvestment[]>(() => {
     if (!investments) return [];
-    return investments.map((inv) => processInvestment(inv, rates));
-  }, [investments, rates]);
+    return investments.map((inv) => processInvestment(inv, rates, cryptoPrices));
+  }, [investments, rates, cryptoPrices]);
+
+  const cryptoNeedingSync = useMemo(
+    () => processed.filter((i) => i.liveCryptoEstimate?.needsSync),
+    [processed]
+  );
+
+  const syncSingleCrypto = async (inv: ProcessedInvestment) => {
+    const est = inv.liveCryptoEstimate;
+    if (!est) return;
+    setIsSyncingCrypto(true);
+    try {
+      const currency = (inv.currency as Currency) || "USD";
+      const liveFx = getLiveRateForCurrency(currency, rates);
+      const todayStr = new Date().toISOString().split("T")[0];
+      await addMovement({
+        investment: inv,
+        type: "valuation",
+        amount: est.estimatedValueNative,
+        exchange_rate: liveFx,
+        usd_blue_rate: rates.blue || 1350,
+        affects_balance: false,
+        date: todayStr,
+        notes: `Sync Binance (${est.ticker} @ US$ ${formatCurrency(est.unitPriceUsd)})`,
+      });
+      toast.success(`${inv.name} actualizado al precio Binance`);
+    } catch (err: any) {
+      toast.error(`Error al sincronizar: ${err?.message || "Intenta nuevamente"}`);
+    } finally {
+      setIsSyncingCrypto(false);
+    }
+  };
+
+  const syncAllCrypto = async () => {
+    if (cryptoNeedingSync.length === 0) return;
+    setIsSyncingCrypto(true);
+    try {
+      const todayStr = new Date().toISOString().split("T")[0];
+      for (const inv of cryptoNeedingSync) {
+        const est = inv.liveCryptoEstimate;
+        if (!est) continue;
+        const currency = (inv.currency as Currency) || "USD";
+        const liveFx = getLiveRateForCurrency(currency, rates);
+        await addMovement({
+          investment: inv,
+          type: "valuation",
+          amount: est.estimatedValueNative,
+          exchange_rate: liveFx,
+          usd_blue_rate: rates.blue || 1350,
+          affects_balance: false,
+          date: todayStr,
+          notes: `Sync Binance (${est.ticker} @ US$ ${formatCurrency(est.unitPriceUsd)})`,
+        });
+      }
+      toast.success(`${cryptoNeedingSync.length} posición(es) cripto actualizadas con Binance`);
+    } catch (err: any) {
+      toast.error(`Error al sincronizar cripto: ${err?.message || "Intenta nuevamente"}`);
+    } finally {
+      setIsSyncingCrypto(false);
+    }
+  };
 
   const summary = useMemo(() => calculatePortfolioSummary(processed), [processed]);
 
@@ -177,6 +264,35 @@ export function InvestmentList() {
       {/* KPIs Consolidados */}
       <InvestmentSummaryCard summary={summary} isLoading={isLoading} />
 
+      {/* Aviso de sincronización en vivo con Binance (solo cuando hay cripto desactualizada) */}
+      {cryptoNeedingSync.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Radio className="w-4 h-4 text-blue-500 shrink-0" />
+            <span className="text-foreground">
+              Tenés{" "}
+              <strong>{cryptoNeedingSync.length} posición(es) cripto</strong> con cotización
+              actualizada en Binance.
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isSyncingCrypto}
+            onClick={syncAllCrypto}
+            className="h-8 px-3 text-xs gap-1.5 shrink-0 cursor-pointer border-blue-500/40 hover:bg-blue-500/15 self-start sm:self-auto"
+          >
+            {isSyncingCrypto ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5 text-blue-500" />
+            )}
+            Sincronizar con Binance
+          </Button>
+        </div>
+      )}
+
       {/* Barra de Búsqueda y Filtros */}
       <div className="space-y-2">
         <div className="flex flex-col md:flex-row gap-2.5 justify-between items-center w-full">
@@ -191,6 +307,13 @@ export function InvestmentList() {
           </div>
 
           <div className="flex flex-col sm:flex-row w-full md:w-auto items-center justify-end gap-2">
+            <Link href="/inversiones/charts" className="w-full sm:w-auto">
+              <Button variant="outline" className="w-full sm:w-auto gap-2 cursor-pointer">
+                <PieChartIcon className="h-4 w-4" />
+                Gráficos
+              </Button>
+            </Link>
+
             <Select
               className="w-full sm:w-[155px]"
               value={typeFilter}
@@ -302,6 +425,8 @@ export function InvestmentList() {
         investment={selectedInvestment}
         onClose={() => setSelectedId(null)}
         onAction={(inv, type) => setMovementState({ investment: inv, type })}
+        isSyncingCrypto={isSyncingCrypto}
+        onSyncCrypto={syncSingleCrypto}
       />
 
       <InvestmentMovementDialog
