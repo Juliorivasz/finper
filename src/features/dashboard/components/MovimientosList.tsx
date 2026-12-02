@@ -30,7 +30,7 @@ const ITEMS_PER_PAGE = 8;
 export function MovimientosList() {
   const { allMovimientos, isLoading } = useBalance();
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterType, setFilterType] = useState<"all" | "income" | "expense" | "debt">("all");
+  const [filterType, setFilterType] = useState<"all" | "income" | "expense" | "debt" | "investment">("all");
   const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
     from: undefined,
     to: undefined,
@@ -51,11 +51,20 @@ export function MovimientosList() {
 
       let matchFilter = true;
       if (filterType === "income")
-        matchFilter = mov.movType === "income" || mov.movType === "debt_collect";
+        matchFilter =
+          mov.movType === "income" ||
+          mov.movType === "debt_collect" ||
+          mov.movType === "investment_sell" ||
+          mov.movType === "investment_yield";
       if (filterType === "expense")
         matchFilter = mov.movType === "expense" || mov.movType === "debt_charge";
       if (filterType === "debt")
         matchFilter = mov.movType === "debt_pay" || mov.movType === "debt_charge";
+      if (filterType === "investment")
+        matchFilter =
+          mov.movType === "investment_buy" ||
+          mov.movType === "investment_sell" ||
+          mov.movType === "investment_yield";
 
       let matchDate = true;
       if (dateRange.from || dateRange.to) {
@@ -129,6 +138,7 @@ export function MovimientosList() {
                 { value: "all", label: "Todos" },
                 { value: "income", label: "Entradas" },
                 { value: "expense", label: "Gastos" },
+                { value: "investment", label: "Inversiones" },
               ]}
             />
 
@@ -221,7 +231,11 @@ export function MovimientosList() {
               </TableHeader>
               <TableBody>
                 {paginatedMovimientos.map((mov) => {
-                  const isPositive = mov.movType === "income" || mov.movType === "debt_collect";
+                  const isPositive =
+                    mov.movType === "income" ||
+                    mov.movType === "debt_collect" ||
+                    mov.movType === "investment_sell" ||
+                    mov.movType === "investment_yield";
 
                   return (
                     <TableRow key={mov.id}>

@@ -2,19 +2,21 @@
 
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { Plus, Wallet, ArrowDownToLine, CreditCard, ChevronRight, ChevronLeft } from "lucide-react";
+import { Plus, Wallet, ArrowDownToLine, CreditCard, TrendingUp, ChevronRight, ChevronLeft } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ExpenseForm } from "@/features/expenses/components/ExpenseForm";
 import { IncomeForm } from "@/features/incomes/components/IncomeForm";
 import { DebtForm } from "@/features/debts/components/DebtForm";
+import { InvestmentForm } from "@/features/investments/components/InvestmentForm";
 import { cn } from "@/lib/utils";
 
-type AddTab = "expense" | "income" | "debt";
+type AddTab = "expense" | "income" | "debt" | "investment";
 
 const TABS: { id: AddTab; label: string; icon: typeof Wallet }[] = [
   { id: "expense", label: "Gastos", icon: Wallet },
   { id: "income", label: "Ingresos", icon: ArrowDownToLine },
   { id: "debt", label: "Deudas", icon: CreditCard },
+  { id: "investment", label: "Inversión", icon: TrendingUp },
 ];
 
 export function GlobalAddButton() {
@@ -31,6 +33,8 @@ export function GlobalAddButton() {
       setActiveTab("debt");
     } else if (pathname?.startsWith("/ingresos")) {
       setActiveTab("income");
+    } else if (pathname?.startsWith("/inversiones")) {
+      setActiveTab("investment");
     } else if (pathname?.startsWith("/gastos")) {
       setActiveTab("expense");
     }
@@ -149,6 +153,7 @@ export function GlobalAddButton() {
             {activeTab === "expense" && <ExpenseForm onSuccessCallback={() => setIsOpen(false)} />}
             {activeTab === "income" && <IncomeForm onSuccessCallback={() => setIsOpen(false)} />}
             {activeTab === "debt" && <DebtForm onSuccessCallback={() => setIsOpen(false)} />}
+            {activeTab === "investment" && <InvestmentForm onSuccessCallback={() => setIsOpen(false)} />}
           </div>
         </DialogContent>
       </Dialog>

@@ -8,6 +8,12 @@ import { useBalance } from "@/hooks/useBalance";
 import { useGetExpenses } from "@/features/expenses/hooks/useExpenses";
 import { useGetIncomes } from "@/features/incomes/hooks/useIncomes";
 import { useGetDebts } from "@/features/debts/hooks/useDebts";
+import { useGetInvestments } from "@/features/investments/hooks/useInvestments";
+import {
+  processInvestment,
+  calculatePortfolioSummary,
+} from "@/features/investments/utils/investmentCalculations";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { parseLocalDate } from "@/lib/utils";
 import { CategoryChart } from "./CategoryChart";
 import { DebtChart } from "./DebtChart";
@@ -22,6 +28,14 @@ export function DashboardContent() {
   const { data: incomes, isLoading: isIncomesLoading } = useGetIncomes();
   const { data: expenses, isLoading: isExpensesLoading } = useGetExpenses();
   const { data: debts, isLoading: isDebtsLoading } = useGetDebts();
+  const { data: investments } = useGetInvestments();
+  const { rates } = useExchangeRates();
+
+  const investmentsTotalArs = useMemo(() => {
+    if (!investments || investments.length === 0) return 0;
+    const processed = investments.map((inv) => processInvestment(inv, rates));
+    return calculatePortfolioSummary(processed).totalCurrentArs;
+  }, [investments, rates]);
 
   // Flujo de Caja
   const {
@@ -121,7 +135,12 @@ export function DashboardContent() {
       <OverdueAlertBanner deudasVencidas={deudasVencidas} />
 
       {/* Hero Saldo Disponible */}
-      <DashboardHeroBalance balanceTotal={balanceTotal} isLoading={isBalanceLoading} />
+      <DashboardHeroBalance
+        balanceTotal={balanceTotal}
+        investmentsTotalArs={investmentsTotalArs}
+        deudaTotalArs={deudaTotal}
+        isLoading={isBalanceLoading}
+      />
 
       {/* Métricas Principales */}
       <DashboardMetricCards

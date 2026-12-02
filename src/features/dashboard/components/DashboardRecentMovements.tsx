@@ -29,7 +29,11 @@ export function DashboardRecentMovements({
           </div>
         ) : (
           movimientos.map((mov: any) => {
-            const isPositive = mov.movType === "income" || mov.movType === "debt_collect";
+            const isPositive =
+              mov.movType === "income" ||
+              mov.movType === "debt_collect" ||
+              mov.movType === "investment_sell" ||
+              mov.movType === "investment_yield";
             const isForeign = mov.currency && mov.currency !== "ARS";
             const amountArs =
               mov.amount_ars !== undefined && mov.amount_ars !== null
