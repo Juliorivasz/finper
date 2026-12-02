@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { CurrencyToggle } from "@/components/layout/CurrencyToggle";
+import { ExchangeRatesPopover } from "@/components/layout/ExchangeRatesPopover";
 
 const NAV_ITEMS = [
   { href: "/resumen", label: "Resumen", icon: LayoutDashboard },
@@ -62,6 +63,11 @@ export function DesktopSidebar() {
           );
         })}
       </nav>
+
+      {/* Panel rápido de cotizaciones del día */}
+      <div className="px-4 py-2.5 border-t border-border">
+        <ExchangeRatesPopover variant="sidebar" />
+      </div>
 
       {/* Selector de Moneda Principal */}
       <div className="px-5 py-3 border-t border-border bg-muted/20 flex items-center justify-between">

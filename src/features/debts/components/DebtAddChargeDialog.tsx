@@ -56,6 +56,9 @@ export function DebtAddChargeDialog({ debt, open, onOpenChange }: DebtAddChargeD
         amount: Number(data.amount),
         description: data.description,
         currentDebtAmount: Number(debt.amount),
+        currency: debt.currency || "ARS",
+        exchange_rate: Number(debt.exchange_rate) || 1,
+        currentDebtAmountArs: debt.amount_ars,
       },
       {
         onSuccess: () => {

@@ -37,7 +37,7 @@ export function DashboardGlobalAveragesCard({
   debts,
   isLoading,
 }: DashboardGlobalAveragesCardProps) {
-  const [window, setWindow] = useState<GlobalAveragesWindow>("90d");
+  const [window, setWindow] = useState<GlobalAveragesWindow>("30d");
   const { displayCurrency } = useCurrencyStore();
   const { rates } = useExchangeRates();
   const blueRate = rates?.blue || 1350;

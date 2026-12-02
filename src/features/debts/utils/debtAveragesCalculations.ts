@@ -1,5 +1,6 @@
 import { Debt } from "../types";
 import { parseLocalDate } from "@/lib/utils";
+import { resolveDebtPaymentCurrencyInfo } from "@/lib/currency/ratesService";
 
 export interface DebtVelocityMetrics {
   // 1. Carga Comprometida Actual (Cuotas exigibles en deudas pendientes)
@@ -47,14 +48,10 @@ function getDebtAmountArs(debt: Debt): number {
 }
 
 function getMovementAmountArs(
-  movement: { amount: number; amount_ars?: number; exchange_rate?: number },
+  movement: { amount: number; currency?: string; amount_ars?: number; exchange_rate?: number },
   parentDebt: Debt
 ): number {
-  if (movement.amount_ars !== undefined && movement.amount_ars !== null) {
-    return Number(movement.amount_ars) || 0;
-  }
-  const rate = Number(movement.exchange_rate) || Number(parentDebt.exchange_rate) || 1;
-  return (Number(movement.amount) || 0) * rate;
+  return resolveDebtPaymentCurrencyInfo(movement, parentDebt).amountArs;
 }
 
 /**
@@ -130,7 +127,7 @@ export function calculateDebtVelocityAndAverages(
     const movements = debt.debt_payments || [];
 
     let chargesSumArs = 0;
-    let paymentsSumArs = 0;
+    let paymentsSumOriginal = 0;
 
     for (const mov of movements) {
       const movArs = getMovementAmountArs(mov, debt);
@@ -143,7 +140,7 @@ export function calculateDebtVelocityAndAverages(
           incurredEvents.push({ timestamp: movTs, amountArs: movArs });
         }
       } else {
-        paymentsSumArs += movArs;
+        paymentsSumOriginal += Number(mov.amount) || 0;
         if (isInRange(movTs)) {
           paymentEvents.push({ timestamp: movTs, amountArs: movArs });
         }
@@ -158,8 +155,10 @@ export function calculateDebtVelocityAndAverages(
       incurredEvents.push({ timestamp: createdTs, amountArs: initialCapitalArs });
     }
 
-    // Saldo pendiente y carga mensual exigible (estado actual de compromisos activos)
-    const pendingArs = Math.max(0, totalDebtArs - paymentsSumArs);
+    // Saldo pendiente calculado sobre divisa original para evitar remanentes por variación de tasa
+    const pendingOriginal = Math.max(0, Number(debt.amount) - paymentsSumOriginal);
+    const debtRate = Number(debt.exchange_rate) || 1;
+    const pendingArs = pendingOriginal < 0.01 ? 0 : pendingOriginal * debtRate;
     if (pendingArs > 0) {
       activeDebtsCount += 1;
       totalPendingBalance += pendingArs;

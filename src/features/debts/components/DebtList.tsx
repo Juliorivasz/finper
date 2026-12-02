@@ -161,6 +161,9 @@ export function DebtList() {
     setDebtToPay({
       id: debt.id,
       pendingAmount: debt.pending,
+      currency: debt.currency || "ARS",
+      debtExchangeRate: debt.exchange_rate || 1,
+      debtType: debt.type,
       installmentAmount: installmentMetrics?.installmentAmount,
       currentInstallment: installmentMetrics?.currentInstallment,
       totalInstallments: debt.installments_total,
