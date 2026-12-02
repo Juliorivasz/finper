@@ -170,3 +170,68 @@ export const ASSET_TYPE_CONFIG: Record<
     placeholder: "Ej: Inmueble, Negocio, Préstamo privado...",
   },
 };
+
+export type SavingsGoalCategory =
+  | "emergency"
+  | "travel"
+  | "housing"
+  | "vehicle"
+  | "retirement"
+  | "tech"
+  | "other";
+
+export type SavingsGoalTrackingMode =
+  | "all_savings"
+  | "all_portfolio"
+  | "investment"
+  | "manual";
+
+export type SavingsGoalStatus = "active" | "completed";
+
+export interface SavingsGoal {
+  id: string;
+  user_id: string;
+  name: string;
+  category: SavingsGoalCategory;
+  target_amount: number;
+  currency: Currency;
+  tracking_mode: SavingsGoalTrackingMode;
+  linked_investment_id?: string | null;
+  manual_amount: number;
+  target_date?: string | null;
+  status: SavingsGoalStatus;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProcessedSavingsGoal extends SavingsGoal {
+  currentAmountNative: number;
+  remainingNative: number;
+  progressPct: number;
+  isReached: boolean;
+  linkedInvestmentName?: string | null;
+  monthsUntilTarget: number | null;
+  requiredMonthlyNative: number | null;
+  estimatedMonthsAtCurrentPace: number | null;
+}
+
+export const GOAL_CATEGORY_CONFIG: Record<
+  SavingsGoalCategory,
+  { label: string; emoji: string }
+> = {
+  emergency: { label: "Fondo de Emergencia", emoji: "🛡️" },
+  travel: { label: "Viaje / Vacaciones", emoji: "✈️" },
+  housing: { label: "Vivienda / Mudanza", emoji: "🏠" },
+  vehicle: { label: "Auto / Moto", emoji: "🚗" },
+  retirement: { label: "Retiro / Largo Plazo", emoji: "🌱" },
+  tech: { label: "Tecnología / Equipo", emoji: "💻" },
+  other: { label: "Otro Objetivo", emoji: "🎯" },
+};
+
+export const GOAL_TRACKING_LABELS: Record<SavingsGoalTrackingMode, string> = {
+  all_savings: "Todos mis Ahorros",
+  all_portfolio: "Toda mi Cartera (Ahorros + Inversiones)",
+  investment: "Una posición específica",
+  manual: "Progreso manual",
+};

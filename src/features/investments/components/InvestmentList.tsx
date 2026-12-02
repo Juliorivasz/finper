@@ -33,6 +33,7 @@ import {
   useDeleteInvestment,
   useAddInvestmentMovement,
 } from "../hooks/useInvestments";
+import { useGetSavingsGoals } from "../hooks/useSavingsGoals";
 import {
   ASSET_TYPE_CONFIG,
   InvestmentTxType,
@@ -43,7 +44,14 @@ import {
   calculatePortfolioSummary,
   getLiveRateForCurrency,
 } from "../utils/investmentCalculations";
+import { calculateInvestmentPace } from "../utils/investmentAnalytics";
+import {
+  getUpcomingMaturityAlerts,
+  processSavingsGoals,
+} from "../utils/investmentPhase3Analytics";
 import { InvestmentSummaryCard } from "./InvestmentSummaryCard";
+import { InvestmentMaturityBanner } from "./InvestmentMaturityBanner";
+import { SavingsGoalsSection } from "./SavingsGoalsSection";
 import { InvestmentTable } from "./InvestmentTable";
 import { InvestmentMobileList } from "./InvestmentMobileList";
 import { InvestmentDetailDialog } from "./InvestmentDetailDialog";
@@ -67,6 +75,7 @@ const STATUS_FILTER_OPTIONS = [
 
 export function InvestmentList() {
   const { data: investments, isLoading } = useGetInvestments();
+  const { data: goalsData } = useGetSavingsGoals();
   const { mutate: deleteInvestment, isPending: isDeleting } = useDeleteInvestment();
   const { mutateAsync: addMovement } = useAddInvestmentMovement();
   const { rates } = useExchangeRates();
@@ -169,6 +178,18 @@ export function InvestmentList() {
   };
 
   const summary = useMemo(() => calculatePortfolioSummary(processed), [processed]);
+  const paceMetrics = useMemo(
+    () => calculateInvestmentPace(investments || []),
+    [investments]
+  );
+  const maturityAlerts = useMemo(
+    () => getUpcomingMaturityAlerts(processed, 7),
+    [processed]
+  );
+  const processedGoals = useMemo(
+    () => processSavingsGoals(goalsData?.goals || [], processed, rates, paceMetrics),
+    [goalsData?.goals, processed, rates, paceMetrics]
+  );
 
   const filtered = useMemo(() => {
     return processed.filter((inv) => {
@@ -260,6 +281,12 @@ export function InvestmentList() {
           onClear={() => setDateRange({ from: undefined, to: undefined })}
         />
       </div>
+
+      {/* Alertas de Vencimientos próximos o vencidos */}
+      <InvestmentMaturityBanner
+        alerts={maturityAlerts}
+        onSelectInvestment={(inv) => setSelectedId(inv.id)}
+      />
 
       {/* KPIs Consolidados */}
       <InvestmentSummaryCard summary={summary} isLoading={isLoading} />
@@ -419,6 +446,13 @@ export function InvestmentList() {
           />
         </Card>
       )}
+
+      {/* Metas de Ahorro (Fase 3) */}
+      <SavingsGoalsSection
+        goals={processedGoals}
+        investments={processed}
+        tableMissing={goalsData?.tableMissing ?? false}
+      />
 
       {/* Modales */}
       <InvestmentDetailDialog

@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { MobileDateFilterButton } from "@/components/ui/mobile-date-filter";
 import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { useCryptoPrices } from "@/lib/currency/useCryptoPrices";
+import { useInflationData } from "@/lib/currency/useInflationData";
 import { useGetInvestments } from "../hooks/useInvestments";
 import { ASSET_TYPE_CONFIG } from "../types";
 import {
@@ -27,7 +28,14 @@ import {
   buildPortfolioAllocations,
   calculatePortfolioTnaSummary,
 } from "../utils/investmentAnalytics";
+import {
+  calculateInflationBenchmark,
+  enrichHistoryWithIpc,
+  getUpcomingMaturityAlerts,
+} from "../utils/investmentPhase3Analytics";
 import { InvestmentSummaryCard } from "./InvestmentSummaryCard";
+import { InvestmentMaturityBanner } from "./InvestmentMaturityBanner";
+import { InflationBenchmarkCard } from "./InflationBenchmarkCard";
 import { InvestmentPacePanel } from "./InvestmentPacePanel";
 import { PortfolioEvolutionChart } from "./PortfolioEvolutionChart";
 import { InvestmentCashflowBarChart } from "./InvestmentCashflowBarChart";
@@ -54,6 +62,12 @@ export function AdvancedInvestmentCharts() {
   const router = useRouter();
   const { data: investments, isLoading } = useGetInvestments();
   const { rates } = useExchangeRates();
+  const {
+    ipcSeries,
+    isLoading: isIpcLoading,
+    isFetching: isIpcFetching,
+    refreshInflation,
+  } = useInflationData();
 
   const [timeFilter, setTimeFilter] = useState("all_time");
   const [assetTypeFilter, setAssetTypeFilter] = useState("all");
@@ -122,6 +136,18 @@ export function AdvancedInvestmentCharts() {
   const historySeries = useMemo(
     () => buildPortfolioHistorySeries(filteredRaw, processed, rates, dateRange),
     [filteredRaw, processed, rates, dateRange]
+  );
+  const historySeriesWithIpc = useMemo(
+    () => enrichHistoryWithIpc(historySeries, filteredRaw, ipcSeries),
+    [historySeries, filteredRaw, ipcSeries]
+  );
+  const inflationBenchmark = useMemo(
+    () => calculateInflationBenchmark(filteredRaw, processed, ipcSeries),
+    [filteredRaw, processed, ipcSeries]
+  );
+  const maturityAlerts = useMemo(
+    () => getUpcomingMaturityAlerts(processed, 7),
+    [processed]
   );
   const monthlyFlows = useMemo(
     () => buildMonthlyInvestmentFlows(filteredRaw, dateRange),
@@ -251,20 +277,35 @@ export function AdvancedInvestmentCharts() {
         </div>
       </Card>
 
+      {/* Alertas de Vencimientos próximos o vencidos */}
+      <InvestmentMaturityBanner alerts={maturityAlerts} />
+
       {/* 1. Resumen Consolidado */}
       <InvestmentSummaryCard summary={summary} isLoading={isLoading} />
 
-      {/* 2. Ritmo y Promedios de Ahorro/Inversión */}
+      {/* 2. Benchmark vs Inflación Argentina (IPC - INDEC) */}
+      <InflationBenchmarkCard
+        benchmark={inflationBenchmark}
+        isLoading={isIpcLoading}
+        isFetching={isIpcFetching}
+        onRefresh={refreshInflation}
+      />
+
+      {/* 3. Curva Histórica de Patrimonio (USD Real vs ARS con Empate IPC) */}
+      <PortfolioEvolutionChart
+        data={historySeriesWithIpc}
+        defaultUnit="USD"
+        showIpcBenchmark={ipcSeries.length > 0}
+      />
+
+      {/* 4. Ritmo y Promedios de Ahorro/Inversión */}
       <InvestmentPacePanel metrics={paceMetrics} scopeLabel={scopeLabel} />
 
-      {/* 3. Curva Histórica de Patrimonio (USD Real vs ARS Nominal) */}
-      <PortfolioEvolutionChart data={historySeries} defaultUnit="USD" />
-
-      {/* 4. Flujos Mensuales + Distribución */}
+      {/* 5. Flujos Mensuales + Distribución */}
       <InvestmentCashflowBarChart data={monthlyFlows} />
       <PortfolioAllocationCards allocations={allocations} />
 
-      {/* 5. Proyección Automática de TNA (si existen activos con tasa) */}
+      {/* 6. Proyección Automática de TNA (si existen activos con tasa) */}
       <TnaProjectionPanel tnaSummary={tnaSummary} />
     </div>
   );

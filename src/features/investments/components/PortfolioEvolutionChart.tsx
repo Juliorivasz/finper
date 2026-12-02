@@ -18,18 +18,25 @@ import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 import { PortfolioHistoryPoint } from "../utils/investmentAnalytics";
 
+interface PortfolioEvolutionChartPoint extends PortfolioHistoryPoint {
+  ipcAdjustedArs?: number;
+}
+
 interface PortfolioEvolutionChartProps {
-  data: PortfolioHistoryPoint[];
+  data: PortfolioEvolutionChartPoint[];
   defaultUnit?: "USD" | "ARS";
+  showIpcBenchmark?: boolean;
 }
 
 export function PortfolioEvolutionChart({
   data,
   defaultUnit = "USD",
+  showIpcBenchmark = false,
 }: PortfolioEvolutionChartProps) {
   const [unit, setUnit] = useState<"USD" | "ARS">(defaultUnit);
   const isUsd = unit === "USD";
   const prefix = isUsd ? "US$ " : "$";
+  const displayIpcLine = !isUsd && showIpcBenchmark;
 
   const chartData = useMemo(
     () =>
@@ -38,6 +45,7 @@ export function PortfolioEvolutionChart({
         dateKey: p.dateKey,
         valor: isUsd ? p.portfolioValueUsd : p.portfolioValueArs,
         aportado: isUsd ? p.investedUsd : p.investedArs,
+        ipc: p.ipcAdjustedArs ?? p.investedArs,
         ganancia: isUsd ? p.realGainUsd : p.nominalGainArs,
       })),
     [data, isUsd]
@@ -89,7 +97,7 @@ export function PortfolioEvolutionChart({
             className="h-8 px-2.5 text-xs cursor-pointer"
             onClick={() => setUnit("ARS")}
           >
-            ARS Nominal
+            {showIpcBenchmark ? "ARS vs IPC" : "ARS Nominal"}
           </Button>
         </div>
       </CardHeader>
@@ -160,10 +168,17 @@ export function PortfolioEvolutionChart({
                   }}
                 />
                 <Tooltip
-                  formatter={(value: any, name: any) => [
-                    `${prefix}${formatCurrency(Number(value ?? 0))}`,
-                    name === "valor" ? "Valor de Cartera" : "Capital Aportado",
-                  ]}
+                  formatter={(value: any, name: any) => {
+                    const labels: Record<string, string> = {
+                      valor: "Valor de Cartera",
+                      aportado: "Capital Aportado",
+                      ipc: "Empate Inflación (IPC)",
+                    };
+                    return [
+                      `${prefix}${formatCurrency(Number(value ?? 0))}`,
+                      labels[String(name)] || String(name),
+                    ];
+                  }}
                   contentStyle={{
                     borderRadius: "10px",
                     border: "1px solid #333",
@@ -173,9 +188,11 @@ export function PortfolioEvolutionChart({
                   }}
                 />
                 <Legend
-                  formatter={(val) =>
-                    val === "valor" ? "Valor de Cartera" : "Capital Aportado"
-                  }
+                  formatter={(val) => {
+                    if (val === "valor") return "Valor de Cartera";
+                    if (val === "ipc") return "Empate Inflación (IPC)";
+                    return "Capital Aportado";
+                  }}
                   wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }}
                 />
                 <Area
@@ -187,6 +204,17 @@ export function PortfolioEvolutionChart({
                   fill="url(#invCostGrad)"
                   dot={chartData.length <= 12 ? { r: 3 } : false}
                 />
+                {displayIpcLine && (
+                  <Area
+                    type="monotone"
+                    dataKey="ipc"
+                    stroke="#f59e0b"
+                    strokeWidth={2}
+                    strokeDasharray="3 3"
+                    fill="none"
+                    dot={false}
+                  />
+                )}
                 <Area
                   type="monotone"
                   dataKey="valor"

@@ -13,6 +13,8 @@ import {
   processInvestment,
   calculatePortfolioSummary,
 } from "@/features/investments/utils/investmentCalculations";
+import { getUpcomingMaturityAlerts } from "@/features/investments/utils/investmentPhase3Analytics";
+import { InvestmentMaturityBanner } from "@/features/investments/components/InvestmentMaturityBanner";
 import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { parseLocalDate } from "@/lib/utils";
 import { CategoryChart } from "./CategoryChart";
@@ -31,10 +33,15 @@ export function DashboardContent() {
   const { data: investments } = useGetInvestments();
   const { rates } = useExchangeRates();
 
-  const investmentsTotalArs = useMemo(() => {
-    if (!investments || investments.length === 0) return 0;
+  const { investmentsTotalArs, investmentMaturityAlerts } = useMemo(() => {
+    if (!investments || investments.length === 0) {
+      return { investmentsTotalArs: 0, investmentMaturityAlerts: [] };
+    }
     const processed = investments.map((inv) => processInvestment(inv, rates));
-    return calculatePortfolioSummary(processed).totalCurrentArs;
+    return {
+      investmentsTotalArs: calculatePortfolioSummary(processed).totalCurrentArs,
+      investmentMaturityAlerts: getUpcomingMaturityAlerts(processed, 7),
+    };
   }, [investments, rates]);
 
   // Flujo de Caja
@@ -131,8 +138,9 @@ export function DashboardContent() {
         </div>
       </div>
 
-      {/* Alerta de Deudas Vencidas */}
+      {/* Alerta de Deudas Vencidas y Vencimientos de Inversiones */}
       <OverdueAlertBanner deudasVencidas={deudasVencidas} />
+      <InvestmentMaturityBanner alerts={investmentMaturityAlerts} />
 
       {/* Hero Saldo Disponible */}
       <DashboardHeroBalance
