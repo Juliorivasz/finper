@@ -121,7 +121,7 @@ export function GlobalAddButton() {
       </div>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-md p-4 sm:p-5 gap-3 rounded-xl overflow-x-hidden">
+        <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-md max-h-[92dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-5 gap-2.5 rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base sm:text-lg font-semibold">Nuevo Registro</DialogTitle>
           </DialogHeader>

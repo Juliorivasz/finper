@@ -21,7 +21,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
-import { formatMoney } from "@/lib/currency/ratesService";
+import { formatMoney, getEffectiveDebtPendingRate } from "@/lib/currency/ratesService";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { Currency } from "@/lib/currency/types";
 import { getCardDisplayTitle } from "../utils/debtCalculations";
 import { ProcessedDebt } from "./DebtTable";
@@ -51,11 +52,14 @@ export function DebtDetailDialog({
   onAddCharge,
   onViewHistory,
 }: DebtDetailDialogProps) {
+  const { rates } = useExchangeRates();
+
   if (!debt) return null;
 
   const currency: Currency = (debt.currency as Currency) || "ARS";
   const isForeign = currency !== "ARS";
-  const rate = Number(debt.exchange_rate) || 1;
+  const rateInfo = getEffectiveDebtPendingRate(debt, rates);
+  const rate = rateInfo.rate;
   const displayTitle = getCardDisplayTitle(debt);
   const modalityKey = debt.modality || "simple";
   const ModalityIcon = MODALITY_META[modalityKey].icon;
@@ -119,7 +123,9 @@ export function DebtDetailDialog({
                 </span>
                 {isForeign && (
                   <span className="text-[10px] text-muted-foreground truncate">
-                    ≈ ${formatCurrency(debt.amount_ars ?? debt.amount * rate)}
+                    {rateInfo.isFloating
+                      ? `Est. hoy ≈ $${formatCurrency(debt.amount * rate)}`
+                      : `≈ $${formatCurrency(debt.amount_ars ?? debt.amount * rate)}`}
                   </span>
                 )}
               </div>
@@ -161,6 +167,14 @@ export function DebtDetailDialog({
                 style={{ width: `${paidPercent}%` }}
               />
             </div>
+
+            {rateInfo.isFloating && debt.pending > 0 && (
+              <div className="p-2 rounded-lg bg-amber-500/8 border border-amber-500/25 text-[11px] text-muted-foreground leading-snug">
+                <strong className="text-foreground">Tarjeta USD (tasa flotante):</strong>{" "}
+                valuado hoy a <strong className="text-foreground">{rateInfo.label}</strong> ($
+                {formatCurrency(rate)}/USD). La tasa final se fija recién al registrar el pago.
+              </div>
+            )}
           </div>
 
           {/* 2. Plan de Cuotas, Próxima Cuota y Fechas Editables */}

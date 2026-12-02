@@ -1,7 +1,7 @@
 import { Currency, ExchangeRates } from './types';
 import { formatCurrency } from '@/lib/utils';
 
-const RATES_CACHE_KEY = 'finper_exchange_rates_v1';
+const RATES_CACHE_KEY = 'finper_exchange_rates_v2';
 export const RATES_TTL_MS = 1000 * 60 * 60; // 1 hora
 
 const DEFAULT_RATES: ExchangeRates = {
@@ -11,6 +11,7 @@ const DEFAULT_RATES: ExchangeRates = {
   oficialCompra: 1585,
   mep: 1660,
   mepCompra: 1650,
+  tarjeta: 2112.5,
   usdt: 1750,
   usdc: 1750,
   lastUpdated: new Date().toISOString(),
@@ -56,6 +57,7 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
       const blue = dataDolar.find((d: any) => d.casa === 'blue');
       const oficial = dataDolar.find((d: any) => d.casa === 'oficial');
       const bolsa = dataDolar.find((d: any) => d.casa === 'bolsa');
+      const tarjeta = dataDolar.find((d: any) => d.casa === 'tarjeta');
 
       if (blue?.venta) rates.blue = Number(blue.venta);
       if (blue?.compra) rates.blueCompra = Number(blue.compra);
@@ -63,6 +65,11 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
       if (oficial?.compra) rates.oficialCompra = Number(oficial.compra);
       if (bolsa?.venta) rates.mep = Number(bolsa.venta);
       if (bolsa?.compra) rates.mepCompra = Number(bolsa.compra);
+      if (tarjeta?.venta) {
+        rates.tarjeta = Number(tarjeta.venta);
+      } else if (rates.oficial > 0) {
+        rates.tarjeta = Number((rates.oficial * 1.3).toFixed(2));
+      }
     }
   } catch (error) {
     console.warn('Error al consultar DolarApi:', error);
@@ -208,5 +215,93 @@ export function resolveDebtPaymentCurrencyInfo(
     currency: effectiveCurrency,
     exchangeRate: effectiveRate,
     amountArs,
+  };
+}
+
+/**
+ * Devuelve la tasa de Dólar Tarjeta en vivo (Oficial Venta + impuestos vigentes).
+ */
+export function getLiveTarjetaRate(rates: ExchangeRates): number {
+  if (rates.tarjeta && rates.tarjeta > 0) return rates.tarjeta;
+  const oficial = rates.oficial > 0 ? rates.oficial : 1625;
+  return Number((oficial * 1.3).toFixed(2));
+}
+
+/**
+ * Calcula el % de impuestos implícito en el Dólar Tarjeta vigente respecto al Oficial Venta.
+ * (Por defecto ~30% RG 5617 en Argentina).
+ */
+export function getDefaultCardTaxPct(rates: ExchangeRates): number {
+  const oficial = rates.oficial > 0 ? rates.oficial : 0;
+  const tarjeta = rates.tarjeta && rates.tarjeta > 0 ? rates.tarjeta : 0;
+  if (oficial > 0 && tarjeta >= oficial) {
+    return Math.round(((tarjeta / oficial) - 1) * 100);
+  }
+  return 30;
+}
+
+/**
+ * Extrae el porcentaje de impuestos guardado en rate_type (ej. "tarjeta_tax:51" o "tarjeta").
+ */
+export function parseCardTaxPctFromRateType(
+  rateType: string | null | undefined,
+  rates: ExchangeRates
+): number {
+  if (rateType && rateType.startsWith('tarjeta_tax:')) {
+    const parsed = Number(rateType.slice('tarjeta_tax:'.length));
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 300) {
+      return parsed;
+    }
+  }
+  return getDefaultCardTaxPct(rates);
+}
+
+/**
+ * Determina si una deuda corresponde a una Tarjeta de Crédito en Dólares (USD),
+ * cuya cotización en ARS NO se fija al momento de compra sino al pagar el resumen.
+ */
+export function isFloatingUsdCardDebt(debt: {
+  modality?: string | null;
+  currency?: string | null;
+}): boolean {
+  return debt.modality === 'credit_card' && debt.currency === 'USD';
+}
+
+/**
+ * Devuelve la tasa efectiva actual en ARS para valuar el saldo pendiente de una deuda:
+ * - Tarjeta en USD: tasa flotante en vivo = Oficial Venta * (1 + taxPct / 100).
+ * - Otras deudas extranjeras: tasa pactada en exchange_rate.
+ * - Deudas en ARS: 1.
+ */
+export function getEffectiveDebtPendingRate(
+  debt: {
+    modality?: string | null;
+    currency?: string | null;
+    exchange_rate?: number | null;
+    rate_type?: string | null;
+  },
+  rates: ExchangeRates
+): { rate: number; isFloating: boolean; taxPct: number; label: string } {
+  const currency = (debt.currency as Currency) || 'ARS';
+  if (currency === 'ARS') {
+    return { rate: 1, isFloating: false, taxPct: 0, label: 'ARS' };
+  }
+
+  if (isFloatingUsdCardDebt(debt)) {
+    const oficial = rates.oficial > 0 ? rates.oficial : Number(debt.exchange_rate) || 1625;
+    const taxPct = parseCardTaxPctFromRateType(debt.rate_type, rates);
+    const rate =
+      debt.rate_type === 'tarjeta' && rates.tarjeta && rates.tarjeta > 0
+        ? rates.tarjeta
+        : Number((oficial * (1 + taxPct / 100)).toFixed(2));
+    const label = taxPct > 0 ? `Oficial + ${taxPct}% imp.` : 'Oficial (sin imp.)';
+    return { rate, isFloating: true, taxPct, label };
+  }
+
+  return {
+    rate: Number(debt.exchange_rate) || 1,
+    isFloating: false,
+    taxPct: 0,
+    label: debt.rate_type || currency,
   };
 }

@@ -4,6 +4,7 @@ export type RateSource =
   | 'blue'
   | 'oficial'
   | 'mep'
+  | 'tarjeta'
   | 'binance_usdt'
   | 'binance_usdc'
   | 'custom';
@@ -15,6 +16,7 @@ export interface ExchangeRates {
   oficialCompra?: number;
   mep: number;
   mepCompra?: number;
+  tarjeta?: number;
   usdt: number;
   usdc: number;
   lastUpdated: string;

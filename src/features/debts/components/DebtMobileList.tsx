@@ -6,7 +6,8 @@ import { es } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
-import { formatMoney } from "@/lib/currency/ratesService";
+import { formatMoney, getEffectiveDebtPendingRate } from "@/lib/currency/ratesService";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { ProcessedDebt } from "./DebtTable";
 import {
   getCardDisplayTitle,
@@ -33,6 +34,8 @@ export function DebtMobileList({
   onAddCharge,
   onDeleteDebt,
 }: DebtMobileListProps) {
+  const { rates } = useExchangeRates();
+
   return (
     <div className="md:hidden divide-y divide-border">
       {debts.map((debt) => {
@@ -44,6 +47,7 @@ export function DebtMobileList({
         const installmentInfo = debt.installments_total && debt.installments_total > 1
           ? calculateInstallmentMetrics(debt.amount, debt.installments_total, paidInstallments)
           : null;
+        const rateInfo = getEffectiveDebtPendingRate(debt, rates);
 
         return (
           <div
@@ -93,8 +97,9 @@ export function DebtMobileList({
                     <span className="font-bold text-primary whitespace-nowrap text-right text-lg leading-none">
                       {formatMoney(Math.max(0, debt.pending), debt.currency)}
                     </span>
-                    <span className="text-[11px] text-muted-foreground mt-0.5">
-                      ≈ ${formatCurrency(Math.max(0, debt.pending) * (debt.exchange_rate || 1))}
+                    <span className="text-[11px] text-muted-foreground mt-0.5 text-right">
+                      ≈ ${formatCurrency(Math.max(0, debt.pending) * rateInfo.rate)}
+                      {rateInfo.isFloating ? ` (${rateInfo.label})` : ""}
                     </span>
                   </>
                 ) : (

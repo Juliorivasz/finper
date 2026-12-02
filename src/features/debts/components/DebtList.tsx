@@ -6,6 +6,8 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { parseLocalDate, calculateOverdueInterest } from "@/lib/utils";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getEffectiveDebtPendingRate } from "@/lib/currency/ratesService";
 import { useGetDebts, useDeleteDebt, Debt } from "../hooks/useDebts";
 import { calculateInstallmentMetrics, resolveInstallmentsPaid } from "../utils/debtCalculations";
 import { calculateDebtVelocityAndAverages } from "../utils/debtAveragesCalculations";
@@ -26,6 +28,7 @@ const ITEMS_PER_PAGE = 8;
 export function DebtList() {
   const { data: debts, isLoading } = useGetDebts();
   const { mutate: deleteDebt, isPending: isDeleting } = useDeleteDebt();
+  const { rates } = useExchangeRates();
 
   // Modales
   const [selectedDebtId, setSelectedDebtId] = useState<string | null>(null);
@@ -145,11 +148,11 @@ export function DebtList() {
     return result;
   }, [processedDebts, typeFilter, modalityFilter, searchTerm, sortBy, dateRange]);
 
-  // Totales homogeneizados en ARS
+  // Totales homogeneizados en ARS (tarjetas USD valuadas en vivo a Oficial + impuestos)
   const { porPagar, porCobrar } = useMemo(() => {
     return processedDebts.reduce(
       (acc, debt) => {
-        const rate = Number(debt.exchange_rate) || 1;
+        const { rate } = getEffectiveDebtPendingRate(debt, rates);
         const pendingArs = debt.currency && debt.currency !== "ARS" ? debt.pending * rate : debt.pending;
         if (debt.type === "payable") acc.porPagar += pendingArs;
         else acc.porCobrar += pendingArs;
@@ -157,7 +160,7 @@ export function DebtList() {
       },
       { porPagar: 0, porCobrar: 0 }
     );
-  }, [processedDebts]);
+  }, [processedDebts, rates]);
 
   // Métricas granulares de endeudamiento, frecuencia y carga de cuotas
   const velocityMetrics = useMemo(() => {
@@ -194,6 +197,8 @@ export function DebtList() {
       pendingAmount: debt.pending,
       currency: debt.currency || "ARS",
       debtExchangeRate: debt.exchange_rate || 1,
+      debtModality: debt.modality,
+      debtRateType: debt.rate_type,
       debtType: debt.type,
       dueDate: debt.due_date,
       installmentAmount: installmentMetrics?.installmentAmount,

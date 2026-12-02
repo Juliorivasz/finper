@@ -18,6 +18,8 @@ interface CurrencySelectorProps {
   rateType?: string;
   onRateTypeChange?: (type: string) => void;
   amount: number;
+  /** Oculta el selector de cotización fija (ej. tarjeta USD cuya tasa flota hasta el pago) */
+  hideRatePicker?: boolean;
 }
 
 const CURRENCIES: { id: Currency; label: string; badge: string }[] = [
@@ -35,12 +37,14 @@ export function CurrencySelector({
   rateType = "blue",
   onRateTypeChange,
   amount,
+  hideRatePicker = false,
 }: CurrencySelectorProps) {
   const { rates } = useExchangeRates();
   const [isManual, setIsManual] = useState(rateType === "custom");
 
-  // Al cambiar la moneda, sugerir la tasa predeterminada
+  // Al cambiar la moneda, sugerir la tasa predeterminada (salvo cuando el padre maneja tasa flotante)
   useEffect(() => {
+    if (hideRatePicker) return;
     if (currency === "ARS") {
       onExchangeRateChange(1);
       onRateTypeChange?.("ars");
@@ -58,7 +62,7 @@ export function CurrencySelector({
       onRateTypeChange?.("blue");
       setIsManual(false);
     }
-  }, [currency, rates]);
+  }, [currency, rates, hideRatePicker]);
 
   const handleSelectRateSource = (source: RateSource) => {
     if (source === "custom") {
@@ -102,8 +106,8 @@ export function CurrencySelector({
         })}
       </div>
 
-      {/* 2. Opciones de cotización si la moneda NO es ARS */}
-      {currency !== "ARS" && (
+      {/* 2. Opciones de cotización si la moneda NO es ARS y no está en modo flotante */}
+      {currency !== "ARS" && !hideRatePicker && (
         <div className="p-3 bg-muted/15 rounded-xl border border-border/70 space-y-2.5">
           <div className="flex justify-between items-center text-xs">
             <span className="text-muted-foreground font-medium">Cotización / Tipo de cambio</span>

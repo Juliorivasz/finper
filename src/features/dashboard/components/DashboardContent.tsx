@@ -16,6 +16,7 @@ import {
 import { getUpcomingMaturityAlerts } from "@/features/investments/utils/investmentPhase3Analytics";
 import { InvestmentMaturityBanner } from "@/features/investments/components/InvestmentMaturityBanner";
 import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getEffectiveDebtPendingRate } from "@/lib/currency/ratesService";
 import { parseLocalDate } from "@/lib/utils";
 import { CategoryChart } from "./CategoryChart";
 import { DebtChart } from "./DebtChart";
@@ -87,7 +88,7 @@ export function DashboardContent() {
           ?.filter((p) => p.movement_type !== "charge")
           .reduce((sum, p) => sum + Number(p.amount), 0) || 0;
       const restante = Math.max(0, Number(d.amount) - pagado);
-      const rate = Number(d.exchange_rate) || 1;
+      const { rate } = getEffectiveDebtPendingRate(d, rates);
       const restanteArs = d.currency && d.currency !== "ARS" ? restante * rate : restante;
 
       if (restante > 0) {
@@ -122,7 +123,7 @@ export function DashboardContent() {
       entidadesConDeuda: entidades,
       deudasVencidas: vencidas,
     };
-  }, [debts]);
+  }, [debts, rates]);
 
   return (
     <div className="max-w-6xl mx-auto space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">

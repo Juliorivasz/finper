@@ -9,10 +9,16 @@ import { Input } from "@/components/ui/input";
 import { AnimatedAmountInput } from "@/components/ui/animated-amount-input";
 import { Currency } from "@/lib/currency/types";
 import { useExchangeRates } from "@/lib/currency/useExchangeRates";
-import { convertToArs, formatMoney } from "@/lib/currency/ratesService";
+import {
+  convertToArs,
+  formatMoney,
+  isFloatingUsdCardDebt,
+  parseCardTaxPctFromRateType,
+} from "@/lib/currency/ratesService";
 import { formatCurrency } from "@/lib/utils";
 import { Loader2, Coins, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
+import { DebtModality } from "../types";
 import { suggestNextMonthDueDate } from "../utils/debtCalculations";
 import { PaymentRateSelector, PaymentRateMode } from "./PaymentRateSelector";
 
@@ -21,6 +27,8 @@ interface PaymentFormProps {
   maxAmount: number;
   currency?: Currency;
   debtExchangeRate?: number;
+  debtModality?: DebtModality;
+  debtRateType?: string | null;
   debtType?: "payable" | "receivable";
   dueDate?: string | null;
   installmentAmount?: number;
@@ -39,6 +47,7 @@ interface PaymentValues {
 }
 
 const RATE_MODE_LABELS: Record<PaymentRateMode, string> = {
+  tarjeta: "Oficial + Imp.",
   blue: "Blue",
   mep: "MEP",
   oficial: "Oficial",
@@ -53,6 +62,8 @@ export function PaymentForm({
   maxAmount,
   currency = "ARS",
   debtExchangeRate = 1,
+  debtModality,
+  debtRateType,
   debtType = "payable",
   dueDate,
   installmentAmount,
@@ -64,15 +75,25 @@ export function PaymentForm({
   const { mutate: addPayment, isPending } = useCreateDebtPayment();
   const { rates } = useExchangeRates();
   const isForeign = currency !== "ARS";
+  const isFloatingUsdCard = isFloatingUsdCardDebt({ modality: debtModality, currency });
   const hasMultiInstallments = Boolean(totalInstallments && totalInstallments > 1);
 
+  const [cardTaxPct, setCardTaxPct] = useState<number>(() =>
+    parseCardTaxPctFromRateType(debtRateType, rates)
+  );
+
   const getDefaultMode = (): PaymentRateMode => {
+    if (isFloatingUsdCard) return "tarjeta";
     if (currency === "USDT") return "binance_usdt";
     if (currency === "USDC") return "binance_usdc";
     return "blue";
   };
 
   const getLiveRateForCurrency = (): number => {
+    if (isFloatingUsdCard) {
+      const pct = parseCardTaxPctFromRateType(debtRateType, rates);
+      return Number(((rates.oficial || 1625) * (1 + pct / 100)).toFixed(2));
+    }
     if (currency === "USDT") return rates.usdt || debtExchangeRate || 1;
     if (currency === "USDC") return rates.usdc || debtExchangeRate || 1;
     if (currency === "USD") return rates.blue || debtExchangeRate || 1;
@@ -90,12 +111,14 @@ export function PaymentForm({
       setExchangeRate(1);
       return;
     }
-    if (rateMode === "blue") setExchangeRate(rates.blue);
+    if (rateMode === "tarjeta") {
+      setExchangeRate(Number(((rates.oficial || 1625) * (1 + cardTaxPct / 100)).toFixed(2)));
+    } else if (rateMode === "blue") setExchangeRate(rates.blue);
     else if (rateMode === "mep") setExchangeRate(rates.mep);
     else if (rateMode === "oficial") setExchangeRate(rates.oficial);
     else if (rateMode === "binance_usdt") setExchangeRate(rates.usdt);
     else if (rateMode === "binance_usdc") setExchangeRate(rates.usdc);
-  }, [isForeign, rateMode, rates]);
+  }, [isForeign, rateMode, cardTaxPct, rates]);
 
   const {
     control,
@@ -143,8 +166,15 @@ export function PaymentForm({
         ? "Liquidación total"
         : "Abono");
 
+    const rateLabel =
+      rateMode === "tarjeta"
+        ? cardTaxPct > 0
+          ? `Oficial + ${cardTaxPct}% imp.`
+          : "Oficial (sin imp.)"
+        : RATE_MODE_LABELS[rateMode];
+
     const finalDescription = isForeign
-      ? `${baseDesc} · ${RATE_MODE_LABELS[rateMode]} ($${formatCurrency(effectiveRate)})`
+      ? `${baseDesc} · ${rateLabel} ($${formatCurrency(effectiveRate)})`
       : baseDesc;
 
     let nextInstallmentsPaid: number | undefined = undefined;
@@ -260,6 +290,9 @@ export function PaymentForm({
           currency={currency}
           debtExchangeRate={debtExchangeRate}
           debtType={debtType}
+          isFloatingUsdCard={isFloatingUsdCard}
+          cardTaxPct={cardTaxPct}
+          onCardTaxPctChange={setCardTaxPct}
           amount={watchedAmount}
           rateMode={rateMode}
           exchangeRate={exchangeRate}
