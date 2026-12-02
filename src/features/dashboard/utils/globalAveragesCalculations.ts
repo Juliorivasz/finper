@@ -61,7 +61,7 @@ export function calculateGlobalFinancialMetrics(
   incomes: Income[],
   expenses: Expense[],
   debts: Debt[],
-  window: GlobalAveragesWindow = "90d"
+  window: GlobalAveragesWindow = "30d"
 ): GlobalFinancialMetrics {
   const now = new Date();
   const endTs = new Date(
