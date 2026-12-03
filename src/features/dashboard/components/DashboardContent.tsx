@@ -8,6 +8,15 @@ import { useBalance } from "@/hooks/useBalance";
 import { useGetExpenses } from "@/features/expenses/hooks/useExpenses";
 import { useGetIncomes } from "@/features/incomes/hooks/useIncomes";
 import { useGetDebts } from "@/features/debts/hooks/useDebts";
+import { useGetInvestments } from "@/features/investments/hooks/useInvestments";
+import {
+  processInvestment,
+  calculatePortfolioSummary,
+} from "@/features/investments/utils/investmentCalculations";
+import { getUpcomingMaturityAlerts } from "@/features/investments/utils/investmentPhase3Analytics";
+import { InvestmentMaturityBanner } from "@/features/investments/components/InvestmentMaturityBanner";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getEffectiveDebtPendingRate } from "@/lib/currency/ratesService";
 import { parseLocalDate } from "@/lib/utils";
 import { CategoryChart } from "./CategoryChart";
 import { DebtChart } from "./DebtChart";
@@ -22,6 +31,19 @@ export function DashboardContent() {
   const { data: incomes, isLoading: isIncomesLoading } = useGetIncomes();
   const { data: expenses, isLoading: isExpensesLoading } = useGetExpenses();
   const { data: debts, isLoading: isDebtsLoading } = useGetDebts();
+  const { data: investments } = useGetInvestments();
+  const { rates } = useExchangeRates();
+
+  const { investmentsTotalArs, investmentMaturityAlerts } = useMemo(() => {
+    if (!investments || investments.length === 0) {
+      return { investmentsTotalArs: 0, investmentMaturityAlerts: [] };
+    }
+    const processed = investments.map((inv) => processInvestment(inv, rates));
+    return {
+      investmentsTotalArs: calculatePortfolioSummary(processed).totalCurrentArs,
+      investmentMaturityAlerts: getUpcomingMaturityAlerts(processed, 7),
+    };
+  }, [investments, rates]);
 
   // Flujo de Caja
   const {
@@ -66,7 +88,7 @@ export function DashboardContent() {
           ?.filter((p) => p.movement_type !== "charge")
           .reduce((sum, p) => sum + Number(p.amount), 0) || 0;
       const restante = Math.max(0, Number(d.amount) - pagado);
-      const rate = Number(d.exchange_rate) || 1;
+      const { rate } = getEffectiveDebtPendingRate(d, rates);
       const restanteArs = d.currency && d.currency !== "ARS" ? restante * rate : restante;
 
       if (restante > 0) {
@@ -101,7 +123,7 @@ export function DashboardContent() {
       entidadesConDeuda: entidades,
       deudasVencidas: vencidas,
     };
-  }, [debts]);
+  }, [debts, rates]);
 
   return (
     <div className="max-w-6xl mx-auto space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -117,11 +139,17 @@ export function DashboardContent() {
         </div>
       </div>
 
-      {/* Alerta de Deudas Vencidas */}
+      {/* Alerta de Deudas Vencidas y Vencimientos de Inversiones */}
       <OverdueAlertBanner deudasVencidas={deudasVencidas} />
+      <InvestmentMaturityBanner alerts={investmentMaturityAlerts} />
 
       {/* Hero Saldo Disponible */}
-      <DashboardHeroBalance balanceTotal={balanceTotal} isLoading={isBalanceLoading} />
+      <DashboardHeroBalance
+        balanceTotal={balanceTotal}
+        investmentsTotalArs={investmentsTotalArs}
+        deudaTotalArs={deudaTotal}
+        isLoading={isBalanceLoading}
+      />
 
       {/* Métricas Principales */}
       <DashboardMetricCards

@@ -10,7 +10,8 @@ import {
   LogOut, 
   User as UserIcon, 
   ArrowDownToLine, 
-  Menu 
+  Menu,
+  TrendingUp
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -153,26 +154,36 @@ export function MobileNav() {
           <div className="relative bg-card border-t border-border w-full rounded-t-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-full duration-300 pb-12">
             <div className="w-12 h-1.5 bg-muted rounded-full mx-auto mb-6" />
             <h3 className="text-xl font-bold mb-6 text-center text-foreground">Explorar más</h3>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-3 gap-3">
               <Link
                 href="/deudas"
                 onClick={() => setShowDrawer(false)}
-                className="flex flex-col items-center justify-center bg-muted/30 hover:bg-muted/50 p-6 rounded-2xl border border-border gap-4 transition-colors"
+                className="flex flex-col items-center justify-center bg-muted/30 hover:bg-muted/50 p-4 rounded-2xl border border-border gap-3 transition-colors"
               >
-                <div className="w-14 h-14 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500">
-                  <CreditCard className="w-7 h-7" />
+                <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500">
+                  <CreditCard className="w-6 h-6" />
                 </div>
-                <span className="font-semibold text-foreground">Deudas</span>
+                <span className="text-sm font-semibold text-foreground">Deudas</span>
+              </Link>
+              <Link
+                href="/inversiones"
+                onClick={() => setShowDrawer(false)}
+                className="flex flex-col items-center justify-center bg-muted/30 hover:bg-muted/50 p-4 rounded-2xl border border-border gap-3 transition-colors"
+              >
+                <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500">
+                  <TrendingUp className="w-6 h-6" />
+                </div>
+                <span className="text-sm font-semibold text-foreground">Inversiones</span>
               </Link>
               <Link
                 href="/movimientos"
                 onClick={() => setShowDrawer(false)}
-                className="flex flex-col items-center justify-center bg-muted/30 hover:bg-muted/50 p-6 rounded-2xl border border-border gap-4 transition-colors"
+                className="flex flex-col items-center justify-center bg-muted/30 hover:bg-muted/50 p-4 rounded-2xl border border-border gap-3 transition-colors"
               >
-                <div className="w-14 h-14 rounded-full bg-purple-500/10 flex items-center justify-center text-purple-500">
-                  <Wallet className="w-7 h-7" />
+                <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center text-purple-500">
+                  <Wallet className="w-6 h-6" />
                 </div>
-                <span className="font-semibold text-foreground">Movimientos</span>
+                <span className="text-sm font-semibold text-foreground">Movimientos</span>
               </Link>
             </div>
 

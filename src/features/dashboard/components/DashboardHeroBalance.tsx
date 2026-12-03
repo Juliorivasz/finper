@@ -1,17 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import NumberFlow from "@number-flow/react";
+import { TrendingUp } from "lucide-react";
 import { useCurrencyStore } from "@/lib/currency/useCurrencyStore";
 import { useExchangeRates } from "@/lib/currency/useExchangeRates";
+import { getDisplayAmount } from "@/lib/currency/ratesService";
 import { formatCurrency } from "@/lib/utils";
 
 interface DashboardHeroBalanceProps {
   balanceTotal: number;
+  investmentsTotalArs?: number;
+  deudaTotalArs?: number;
   isLoading: boolean;
 }
 
 export function DashboardHeroBalance({
   balanceTotal,
+  investmentsTotalArs = 0,
+  deudaTotalArs = 0,
   isLoading,
 }: DashboardHeroBalanceProps) {
   const { displayCurrency } = useCurrencyStore();
@@ -21,10 +28,16 @@ export function DashboardHeroBalance({
   const isNegative = balanceTotal < 0;
 
   const blueRate = rates?.blue || 1350;
+  const currSym = displayCurrency === "USD" ? "US$ " : "$";
   const usdEquivalent = balanceTotal / (blueRate > 0 ? blueRate : 1);
 
   const displayValue = displayCurrency === "USD" ? usdEquivalent : balanceTotal;
   const activeCurrency = displayCurrency === "USD" ? "USD" : "ARS";
+
+  const hasInvestments = investmentsTotalArs > 0;
+  const netWorthArs = balanceTotal + investmentsTotalArs - deudaTotalArs;
+  const invDisp = getDisplayAmount(investmentsTotalArs, displayCurrency, blueRate);
+  const netWorthDisp = getDisplayAmount(netWorthArs, displayCurrency, blueRate);
 
   return (
     <div className="flex flex-col items-center justify-center bg-card p-6 sm:p-8 rounded-2xl border border-border shadow-sm mb-2 relative overflow-hidden">
@@ -72,6 +85,30 @@ export function DashboardHeroBalance({
             </>
           )}
         </p>
+      )}
+
+      {!isLoading && hasInvestments && (
+        <div className="mt-4 pt-3 border-t border-border/60 w-full max-w-md flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs">
+          <Link
+            href="/inversiones"
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Inversiones y Ahorros:</span>
+            <strong className="text-foreground">
+              {currSym}
+              {formatCurrency(invDisp.amount)}
+            </strong>
+          </Link>
+          <span className="text-border hidden sm:inline">|</span>
+          <span className="text-muted-foreground">
+            Patrimonio Neto:{" "}
+            <strong className={netWorthArs >= 0 ? "text-emerald-500" : "text-red-500"}>
+              {currSym}
+              {formatCurrency(netWorthDisp.amount)}
+            </strong>
+          </span>
+        </div>
       )}
     </div>
   );

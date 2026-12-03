@@ -275,19 +275,26 @@ export function useAddDebtCharge() {
 
       if (paymentError) throw new Error(paymentError.message);
 
-      // 2. Aumentar el capital acumulado de la deuda (y su contravalor en ARS)
+      // 2. Aumentar el capital acumulado de la deuda y actualizar el histórico ponderado en ARS
       const newTotal = currentDebtAmount + amount;
       const baseArs =
         currentDebtAmountArs !== undefined && currentDebtAmountArs !== null
           ? Number(currentDebtAmountArs)
           : Number((currentDebtAmount * effectiveRate).toFixed(2));
       const newTotalArs = Number((baseArs + chargeArs).toFixed(2));
+      const weightedHistoricalRate =
+        currency === "ARS"
+          ? 1
+          : newTotal > 0
+          ? Number((newTotalArs / newTotal).toFixed(2))
+          : effectiveRate;
 
       const { data, error: updateError } = await supabase
         .from("debts")
         .update({
           amount: newTotal,
           amount_ars: newTotalArs,
+          exchange_rate: weightedHistoricalRate,
           status: "pending",
         })
         .eq("id", debt_id)

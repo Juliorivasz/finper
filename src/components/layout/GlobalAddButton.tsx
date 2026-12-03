@@ -2,19 +2,21 @@
 
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { Plus, Wallet, ArrowDownToLine, CreditCard, ChevronRight, ChevronLeft } from "lucide-react";
+import { Plus, Wallet, ArrowDownToLine, CreditCard, TrendingUp, ChevronRight, ChevronLeft } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ExpenseForm } from "@/features/expenses/components/ExpenseForm";
 import { IncomeForm } from "@/features/incomes/components/IncomeForm";
 import { DebtForm } from "@/features/debts/components/DebtForm";
+import { InvestmentForm } from "@/features/investments/components/InvestmentForm";
 import { cn } from "@/lib/utils";
 
-type AddTab = "expense" | "income" | "debt";
+type AddTab = "expense" | "income" | "debt" | "investment";
 
 const TABS: { id: AddTab; label: string; icon: typeof Wallet }[] = [
   { id: "expense", label: "Gastos", icon: Wallet },
   { id: "income", label: "Ingresos", icon: ArrowDownToLine },
   { id: "debt", label: "Deudas", icon: CreditCard },
+  { id: "investment", label: "Inversión", icon: TrendingUp },
 ];
 
 export function GlobalAddButton() {
@@ -31,6 +33,8 @@ export function GlobalAddButton() {
       setActiveTab("debt");
     } else if (pathname?.startsWith("/ingresos")) {
       setActiveTab("income");
+    } else if (pathname?.startsWith("/inversiones")) {
+      setActiveTab("investment");
     } else if (pathname?.startsWith("/gastos")) {
       setActiveTab("expense");
     }
@@ -117,7 +121,7 @@ export function GlobalAddButton() {
       </div>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-md p-4 sm:p-5 gap-3 rounded-xl overflow-x-hidden">
+        <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-md max-h-[92dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-5 gap-2.5 rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base sm:text-lg font-semibold">Nuevo Registro</DialogTitle>
           </DialogHeader>
@@ -149,6 +153,7 @@ export function GlobalAddButton() {
             {activeTab === "expense" && <ExpenseForm onSuccessCallback={() => setIsOpen(false)} />}
             {activeTab === "income" && <IncomeForm onSuccessCallback={() => setIsOpen(false)} />}
             {activeTab === "debt" && <DebtForm onSuccessCallback={() => setIsOpen(false)} />}
+            {activeTab === "investment" && <InvestmentForm onSuccessCallback={() => setIsOpen(false)} />}
           </div>
         </DialogContent>
       </Dialog>

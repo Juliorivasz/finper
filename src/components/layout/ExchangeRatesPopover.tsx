@@ -48,6 +48,12 @@ export function ExchangeRatesPopover({
       venta: rates.oficial,
       highlight: false,
     },
+    {
+      label: "Dólar Tarjeta",
+      compra: undefined,
+      venta: rates.tarjeta || Number((rates.oficial * 1.3).toFixed(2)),
+      highlight: false,
+    },
   ];
 
   return (

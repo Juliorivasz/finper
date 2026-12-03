@@ -9,7 +9,8 @@ import {
   LogOut, 
   User as UserIcon, 
   ArrowDownToLine, 
-  ArrowLeftRight 
+  ArrowLeftRight,
+  TrendingUp
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { href: "/ingresos", label: "Ingresos", icon: ArrowDownToLine },
   { href: "/gastos", label: "Gastos", icon: Wallet },
   { href: "/deudas", label: "Deudas", icon: CreditCard },
+  { href: "/inversiones", label: "Inversiones", icon: TrendingUp },
   { href: "/movimientos", label: "Movimientos", icon: ArrowLeftRight },
 ];
 

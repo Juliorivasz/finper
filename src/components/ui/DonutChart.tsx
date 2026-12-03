@@ -20,9 +20,16 @@ interface DonutChartProps {
   totalValue: number;
   centerText?: string;
   emptyMessage?: string;
+  currencyPrefix?: string;
 }
 
-export function DonutChart({ data, totalValue, centerText = "Total", emptyMessage = "Sin datos" }: DonutChartProps) {
+export function DonutChart({
+  data,
+  totalValue,
+  centerText = "Total",
+  emptyMessage = "Sin datos",
+  currencyPrefix = "$",
+}: DonutChartProps) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -72,7 +79,7 @@ export function DonutChart({ data, totalValue, centerText = "Total", emptyMessag
                 <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central">
                   <tspan x={cx} y={cy - 10} fontSize="12" fill="#888888">{centerText}</tspan>
                   <tspan x={cx} y={cy + 12} fontSize="18" fontWeight="bold" fill="currentColor">
-                    ${getFormattedTotal(totalValue)}
+                    {currencyPrefix}{getFormattedTotal(totalValue)}
                   </tspan>
                 </text>
               );
@@ -80,7 +87,7 @@ export function DonutChart({ data, totalValue, centerText = "Total", emptyMessag
           />
         </Pie>
         <Tooltip
-          formatter={(value) => `$${formatCurrency(Number(value ?? 0))}`}
+          formatter={(value) => `${currencyPrefix}${formatCurrency(Number(value ?? 0))}`}
           contentStyle={{ 
             borderRadius: "8px", 
             border: "1px solid #333", 

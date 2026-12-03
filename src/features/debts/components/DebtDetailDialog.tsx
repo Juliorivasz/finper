@@ -21,7 +21,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
-import { formatMoney } from "@/lib/currency/ratesService";
+import { formatMoney, getEffectiveDebtPendingRate } from "@/lib/currency/ratesService";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { Currency } from "@/lib/currency/types";
 import { getCardDisplayTitle } from "../utils/debtCalculations";
 import { ProcessedDebt } from "./DebtTable";
@@ -51,11 +52,14 @@ export function DebtDetailDialog({
   onAddCharge,
   onViewHistory,
 }: DebtDetailDialogProps) {
+  const { rates } = useExchangeRates();
+
   if (!debt) return null;
 
   const currency: Currency = (debt.currency as Currency) || "ARS";
   const isForeign = currency !== "ARS";
-  const rate = Number(debt.exchange_rate) || 1;
+  const rateInfo = getEffectiveDebtPendingRate(debt, rates);
+  const rate = rateInfo.rate;
   const displayTitle = getCardDisplayTitle(debt);
   const modalityKey = debt.modality || "simple";
   const ModalityIcon = MODALITY_META[modalityKey].icon;
@@ -119,7 +123,7 @@ export function DebtDetailDialog({
                 </span>
                 {isForeign && (
                   <span className="text-[10px] text-muted-foreground truncate">
-                    ≈ ${formatCurrency(debt.amount_ars ?? debt.amount * rate)}
+                    Hist. ≈ ${formatCurrency(debt.amount_ars ?? debt.amount * rateInfo.historicalRate)}
                   </span>
                 )}
               </div>
@@ -161,6 +165,43 @@ export function DebtDetailDialog({
                 style={{ width: `${paidPercent}%` }}
               />
             </div>
+
+            {isForeign && debt.pending > 0 && (() => {
+              const pendingHistArs = debt.pending * rateInfo.historicalRate;
+              const pendingLiveArs = debt.pending * rate;
+              const fxDiffArs = pendingLiveArs - pendingHistArs;
+              const hasDiff = Math.abs(fxDiffArs) >= 1;
+              const isMoreExpensive = fxDiffArs > 0;
+
+              return (
+                <div className="p-2 rounded-lg bg-amber-500/8 border border-amber-500/25 text-[11px] text-muted-foreground space-y-1 leading-snug">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span>
+                      <strong className="text-foreground">
+                        {rateInfo.isUsdCard ? "Tarjeta USD (flotante):" : "Referencia cambiaria:"}
+                      </strong>{" "}
+                      Hist. <strong className="text-foreground">${formatCurrency(rateInfo.historicalRate)}</strong>
+                      {" → "}
+                      {rateInfo.label} <strong className="text-foreground">${formatCurrency(rate)}</strong>
+                    </span>
+                    {hasDiff && (
+                      <span
+                        className={
+                          isMoreExpensive
+                            ? "font-semibold text-red-500 whitespace-nowrap"
+                            : "font-semibold text-emerald-500 whitespace-nowrap"
+                        }
+                      >
+                        {isMoreExpensive ? "+" : "-"}${formatCurrency(Math.abs(fxDiffArs))} ARS dif.
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] opacity-85">
+                    El valor final en pesos se fija recién al registrar cada pago con la tasa de ese día.
+                  </p>
+                </div>
+              );
+            })()}
           </div>
 
           {/* 2. Plan de Cuotas, Próxima Cuota y Fechas Editables */}

@@ -14,7 +14,8 @@ import {
   TableCell 
 } from "@/components/ui/table";
 import { formatCurrency, parseLocalDate } from "@/lib/utils";
-import { formatMoney } from "@/lib/currency/ratesService";
+import { formatMoney, getEffectiveDebtPendingRate } from "@/lib/currency/ratesService";
+import { useExchangeRates } from "@/lib/currency/useExchangeRates";
 import { Debt } from "../types";
 import {
   getCardDisplayTitle,
@@ -50,6 +51,8 @@ export function DebtTable({
   onAddCharge,
   onDeleteDebt,
 }: DebtTableProps) {
+  const { rates } = useExchangeRates();
+
   return (
     <div className="hidden md:block">
       <Table>
@@ -73,6 +76,7 @@ export function DebtTable({
             const installmentInfo = debt.installments_total && debt.installments_total > 1
               ? calculateInstallmentMetrics(debt.amount, debt.installments_total, paidInstallments)
               : null;
+            const rateInfo = getEffectiveDebtPendingRate(debt, rates);
 
             return (
               <TableRow
@@ -151,7 +155,7 @@ export function DebtTable({
                     <div className="flex flex-col items-end">
                       <span className="font-medium text-foreground">{formatMoney(debt.amount, debt.currency)}</span>
                       <span className="text-[11px] text-muted-foreground font-normal">
-                        ≈ ${formatCurrency(debt.amount_ars ?? (debt.amount * (debt.exchange_rate || 1)))}
+                        Hist. ≈ ${formatCurrency(debt.amount_ars ?? (debt.amount * rateInfo.historicalRate))}
                       </span>
                     </div>
                   ) : (
@@ -168,7 +172,8 @@ export function DebtTable({
                           {formatMoney(Math.max(0, debt.pending), debt.currency)}
                         </span>
                         <span className="text-[11px] text-muted-foreground font-normal">
-                          ≈ ${formatCurrency(Math.max(0, debt.pending) * (debt.exchange_rate || 1))}
+                          ≈ ${formatCurrency(Math.max(0, debt.pending) * rateInfo.rate)}
+                          {rateInfo.isFloating ? ` (${rateInfo.label})` : ""}
                         </span>
                       </>
                     ) : (

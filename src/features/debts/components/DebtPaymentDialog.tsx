@@ -2,6 +2,7 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Currency } from "@/lib/currency/types";
+import { DebtModality } from "../types";
 import { PaymentForm } from "./PaymentForm";
 
 export interface DebtToPayInfo {
@@ -9,6 +10,8 @@ export interface DebtToPayInfo {
   pendingAmount: number;
   currency?: Currency;
   debtExchangeRate?: number;
+  debtModality?: DebtModality;
+  debtRateType?: string | null;
   debtType?: "payable" | "receivable";
   dueDate?: string | null;
   installmentAmount?: number;
@@ -31,7 +34,7 @@ export function DebtPaymentDialog({
 
   return (
     <Dialog open={!!debtToPay} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md overflow-x-hidden">
+      <DialogContent className="sm:max-w-md max-h-[92dvh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>
             {isReceivable ? "Registrar cobro de deuda" : "Abonar a la deuda"}
@@ -43,6 +46,8 @@ export function DebtPaymentDialog({
             maxAmount={debtToPay.pendingAmount}
             currency={debtToPay.currency || "ARS"}
             debtExchangeRate={debtToPay.debtExchangeRate || 1}
+            debtModality={debtToPay.debtModality}
+            debtRateType={debtToPay.debtRateType}
             debtType={debtToPay.debtType || "payable"}
             dueDate={debtToPay.dueDate}
             installmentAmount={debtToPay.installmentAmount}

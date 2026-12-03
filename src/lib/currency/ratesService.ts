@@ -1,7 +1,7 @@
 import { Currency, ExchangeRates } from './types';
 import { formatCurrency } from '@/lib/utils';
 
-const RATES_CACHE_KEY = 'finper_exchange_rates_v1';
+const RATES_CACHE_KEY = 'finper_exchange_rates_v2';
 export const RATES_TTL_MS = 1000 * 60 * 60; // 1 hora
 
 const DEFAULT_RATES: ExchangeRates = {
@@ -11,6 +11,7 @@ const DEFAULT_RATES: ExchangeRates = {
   oficialCompra: 1585,
   mep: 1660,
   mepCompra: 1650,
+  tarjeta: 2112.5,
   usdt: 1750,
   usdc: 1750,
   lastUpdated: new Date().toISOString(),
@@ -56,6 +57,7 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
       const blue = dataDolar.find((d: any) => d.casa === 'blue');
       const oficial = dataDolar.find((d: any) => d.casa === 'oficial');
       const bolsa = dataDolar.find((d: any) => d.casa === 'bolsa');
+      const tarjeta = dataDolar.find((d: any) => d.casa === 'tarjeta');
 
       if (blue?.venta) rates.blue = Number(blue.venta);
       if (blue?.compra) rates.blueCompra = Number(blue.compra);
@@ -63,6 +65,11 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
       if (oficial?.compra) rates.oficialCompra = Number(oficial.compra);
       if (bolsa?.venta) rates.mep = Number(bolsa.venta);
       if (bolsa?.compra) rates.mepCompra = Number(bolsa.compra);
+      if (tarjeta?.venta) {
+        rates.tarjeta = Number(tarjeta.venta);
+      } else if (rates.oficial > 0) {
+        rates.tarjeta = Number((rates.oficial * 1.3).toFixed(2));
+      }
     }
   } catch (error) {
     console.warn('Error al consultar DolarApi:', error);
@@ -208,5 +215,154 @@ export function resolveDebtPaymentCurrencyInfo(
     currency: effectiveCurrency,
     exchangeRate: effectiveRate,
     amountArs,
+  };
+}
+
+/**
+ * Devuelve la tasa de Dólar Tarjeta en vivo (Oficial Venta + impuestos vigentes).
+ */
+export function getLiveTarjetaRate(rates: ExchangeRates): number {
+  if (rates.tarjeta && rates.tarjeta > 0) return rates.tarjeta;
+  const oficial = rates.oficial > 0 ? rates.oficial : 1625;
+  return Number((oficial * 1.3).toFixed(2));
+}
+
+/**
+ * Calcula el % de impuestos implícito en el Dólar Tarjeta vigente respecto al Oficial Venta.
+ * (Por defecto ~30% RG 5617 en Argentina).
+ */
+export function getDefaultCardTaxPct(rates: ExchangeRates): number {
+  const oficial = rates.oficial > 0 ? rates.oficial : 0;
+  const tarjeta = rates.tarjeta && rates.tarjeta > 0 ? rates.tarjeta : 0;
+  if (oficial > 0 && tarjeta >= oficial) {
+    return Math.round(((tarjeta / oficial) - 1) * 100);
+  }
+  return 30;
+}
+
+/**
+ * Extrae el porcentaje de impuestos guardado en rate_type (ej. "tarjeta_tax:51" o "tarjeta").
+ */
+export function parseCardTaxPctFromRateType(
+  rateType: string | null | undefined,
+  rates: ExchangeRates
+): number {
+  if (rateType && rateType.startsWith('tarjeta_tax:')) {
+    const parsed = Number(rateType.slice('tarjeta_tax:'.length));
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 300) {
+      return parsed;
+    }
+  }
+  return getDefaultCardTaxPct(rates);
+}
+
+/**
+ * Determina si una deuda corresponde a una Tarjeta de Crédito en Dólares (USD),
+ * cuya cotización en ARS NO se fija al momento de compra sino al pagar el resumen.
+ */
+export function isFloatingUsdCardDebt(debt: {
+  modality?: string | null;
+  currency?: string | null;
+}): boolean {
+  return debt.modality === 'credit_card' && debt.currency === 'USD';
+}
+
+/**
+ * Devuelve tanto la tasa actual en vivo (`rate`) como la tasa histórica al endeudarse (`historicalRate`)
+ * para cualquier deuda:
+ * - Tarjeta en USD: tasa actual = Oficial Venta * (1 + taxPct / 100).
+ * - Otras deudas en USD: tasa actual según su tipo elegido (Blue, MEP u Oficial; por defecto Blue).
+ * - Deudas en USDT / USDC: tasa actual en vivo de Binance.
+ * - Siempre conserva `historicalRate` (tasa promedio ponderada al momento de endeudarse) para registro histórico.
+ */
+export function getEffectiveDebtPendingRate(
+  debt: {
+    modality?: string | null;
+    currency?: string | null;
+    amount?: number | null;
+    amount_ars?: number | null;
+    exchange_rate?: number | null;
+    rate_type?: string | null;
+  },
+  rates: ExchangeRates
+): {
+  rate: number;
+  historicalRate: number;
+  isFloating: boolean;
+  isUsdCard: boolean;
+  taxPct: number;
+  label: string;
+} {
+  const currency = (debt.currency as Currency) || 'ARS';
+  if (currency === 'ARS') {
+    return {
+      rate: 1,
+      historicalRate: 1,
+      isFloating: false,
+      isUsdCard: false,
+      taxPct: 0,
+      label: 'ARS',
+    };
+  }
+
+  // Tasa histórica promedio ponderada al momento de contraer la deuda (y sus ampliaciones)
+  const amt = Number(debt.amount) || 0;
+  const amtArs = debt.amount_ars !== undefined && debt.amount_ars !== null ? Number(debt.amount_ars) : 0;
+  const historicalRate =
+    amt > 0 && amtArs > 0
+      ? Number((amtArs / amt).toFixed(2))
+      : Number(debt.exchange_rate) || 1;
+
+  if (isFloatingUsdCardDebt(debt)) {
+    const oficial = rates.oficial > 0 ? rates.oficial : historicalRate || 1625;
+    const taxPct = parseCardTaxPctFromRateType(debt.rate_type, rates);
+    const rate =
+      debt.rate_type === 'tarjeta' && rates.tarjeta && rates.tarjeta > 0
+        ? rates.tarjeta
+        : Number((oficial * (1 + taxPct / 100)).toFixed(2));
+    const label = taxPct > 0 ? `Oficial + ${taxPct}% imp.` : 'Oficial (sin imp.)';
+    return { rate, historicalRate, isFloating: true, isUsdCard: true, taxPct, label };
+  }
+
+  if (currency === 'USDT') {
+    const rate = rates.usdt > 0 ? rates.usdt : historicalRate;
+    return { rate, historicalRate, isFloating: true, isUsdCard: false, taxPct: 0, label: 'Binance hoy' };
+  }
+
+  if (currency === 'USDC') {
+    const rate = rates.usdc > 0 ? rates.usdc : historicalRate;
+    return { rate, historicalRate, isFloating: true, isUsdCard: false, taxPct: 0, label: 'Binance hoy' };
+  }
+
+  // Otras deudas en USD (persona, préstamo personal, bancario): respeta el mercado elegido en vivo
+  const rt = debt.rate_type || 'blue';
+  if (rt === 'mep') {
+    return {
+      rate: rates.mep > 0 ? rates.mep : historicalRate,
+      historicalRate,
+      isFloating: true,
+      isUsdCard: false,
+      taxPct: 0,
+      label: 'MEP hoy',
+    };
+  }
+  if (rt === 'oficial') {
+    return {
+      rate: rates.oficial > 0 ? rates.oficial : historicalRate,
+      historicalRate,
+      isFloating: true,
+      isUsdCard: false,
+      taxPct: 0,
+      label: 'Oficial hoy',
+    };
+  }
+
+  return {
+    rate: rates.blue > 0 ? rates.blue : historicalRate,
+    historicalRate,
+    isFloating: true,
+    isUsdCard: false,
+    taxPct: 0,
+    label: 'Blue hoy',
   };
 }

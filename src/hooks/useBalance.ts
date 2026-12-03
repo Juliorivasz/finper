@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useGetExpenses } from "@/features/expenses/hooks/useExpenses";
 import { useGetIncomes } from "@/features/incomes/hooks/useIncomes";
 import { useGetDebts } from "@/features/debts/hooks/useDebts";
+import { useGetInvestments } from "@/features/investments/hooks/useInvestments";
 import { parseLocalDate } from "@/lib/utils";
 import { resolveDebtPaymentCurrencyInfo } from "@/lib/currency/ratesService";
 
@@ -9,12 +10,15 @@ export function useBalance() {
   const { data: expenses, isLoading: isExpensesLoading } = useGetExpenses();
   const { data: incomes, isLoading: isIncomesLoading } = useGetIncomes();
   const { data: debts, isLoading: isDebtsLoading } = useGetDebts();
+  const { data: investments, isLoading: isInvestmentsLoading } = useGetInvestments();
 
   return useMemo(() => {
     let gastosMes = 0;
     let ingresosMes = 0;
     let pagosEmitidosMes = 0;
     let pagosRecibidosMes = 0;
+    let aportesInversionMes = 0;
+    let rescatesInversionMes = 0;
     
     
     const allMovimientos: any[] = [];
@@ -55,6 +59,35 @@ export function useBalance() {
                 description: p.description || d.description,
               });
             }
+          });
+        }
+      });
+    }
+    if (investments) {
+      investments.forEach(inv => {
+        if (inv.investment_transactions) {
+          inv.investment_transactions.forEach(tx => {
+            if (tx.type === 'valuation' || !tx.affects_balance) return;
+            const movType =
+              tx.type === 'buy'
+                ? 'investment_buy'
+                : tx.type === 'sell'
+                ? 'investment_sell'
+                : 'investment_yield';
+            const movName =
+              tx.type === 'buy'
+                ? inv.category === 'savings'
+                  ? 'Aporte a ahorro'
+                  : 'Aporte a inversión'
+                : tx.type === 'sell'
+                ? 'Rescate inversión'
+                : 'Rendimiento acreditado';
+            allMovimientos.push({
+              ...tx,
+              movType,
+              movName,
+              description: tx.notes ? `${inv.name} · ${tx.notes}` : inv.name,
+            });
           });
         }
       });
@@ -123,13 +156,34 @@ export function useBalance() {
       });
     }
 
-    const totalEntradasMes = ingresosMes + pagosRecibidosMes;
-    const totalSalidasMes = gastosMes + pagosEmitidosMes;
+    if (investments) {
+      investments.forEach(inv => {
+        if (inv.investment_transactions) {
+          inv.investment_transactions.forEach(tx => {
+            if (tx.type === 'valuation' || !tx.affects_balance) return;
+            const txDate = parseLocalDate(tx.date);
+            const amountInArs = Number(tx.amount_ars) || (Number(tx.amount) * (Number(tx.exchange_rate) || 1));
+            if (txDate.getMonth() === currentMonth && txDate.getFullYear() === currentYear) {
+              if (tx.type === 'buy') {
+                aportesInversionMes += amountInArs;
+              } else {
+                rescatesInversionMes += amountInArs;
+              }
+            }
+          });
+        }
+      });
+    }
+
+    const totalEntradasMes = ingresosMes + pagosRecibidosMes + rescatesInversionMes;
+    const totalSalidasMes = gastosMes + pagosEmitidosMes + aportesInversionMes;
     
     let totalGastosHistorico = 0;
     let totalIngresosHistorico = 0;
     let totalPagosEmitidosHistorico = 0;
     let totalPagosRecibidosHistorico = 0;
+    let totalAportesInversionHistorico = 0;
+    let totalRescatesInversionHistorico = 0;
 
     if (expenses) expenses.forEach(e => {
       const amountInArs = e.amount_ars !== undefined && e.amount_ars !== null 
@@ -164,8 +218,26 @@ export function useBalance() {
       });
     }
 
-    const totalEntradasHistorico = totalIngresosHistorico + totalPagosRecibidosHistorico;
-    const totalSalidasHistorico = totalGastosHistorico + totalPagosEmitidosHistorico;
+    if (investments) {
+      investments.forEach(inv => {
+        if (inv.investment_transactions) {
+          inv.investment_transactions.forEach(tx => {
+            if (tx.type === 'valuation' || !tx.affects_balance) return;
+            const amountInArs = Number(tx.amount_ars) || (Number(tx.amount) * (Number(tx.exchange_rate) || 1));
+            if (tx.type === 'buy') {
+              totalAportesInversionHistorico += amountInArs;
+            } else {
+              totalRescatesInversionHistorico += amountInArs;
+            }
+          });
+        }
+      });
+    }
+
+    const totalEntradasHistorico =
+      totalIngresosHistorico + totalPagosRecibidosHistorico + totalRescatesInversionHistorico;
+    const totalSalidasHistorico =
+      totalGastosHistorico + totalPagosEmitidosHistorico + totalAportesInversionHistorico;
     const balanceTotal = totalEntradasHistorico - totalSalidasHistorico;
 
     return { 
@@ -176,7 +248,7 @@ export function useBalance() {
       allMovimientos,
       gastosMes,
       ingresosMes,
-      isLoading: isExpensesLoading || isIncomesLoading || isDebtsLoading
+      isLoading: isExpensesLoading || isIncomesLoading || isDebtsLoading || isInvestmentsLoading
     };
-  }, [expenses, incomes, debts, isExpensesLoading, isIncomesLoading, isDebtsLoading]);
+  }, [expenses, incomes, debts, investments, isExpensesLoading, isIncomesLoading, isDebtsLoading, isInvestmentsLoading]);
 }
