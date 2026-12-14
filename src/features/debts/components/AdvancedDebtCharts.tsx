@@ -18,6 +18,7 @@ import { DebtVelocityPanel } from "./DebtVelocityPanel";
 import { DebtEvolutionChart } from "./DebtEvolutionChart";
 import { DebtEntityBarChart } from "./DebtEntityBarChart";
 import { DebtLiquidationDonutChart } from "./DebtLiquidationDonutChart";
+import { DebtMonthlyDueCard } from "./DebtMonthlyDueCard";
 
 export function AdvancedDebtCharts() {
   const router = useRouter();
@@ -171,6 +172,9 @@ export function AdvancedDebtCharts() {
         cutoffDateStr={cutoffDateStr}
         onSelectCutoffDate={(dateKey) => setCutoffDateStr(dateKey)}
       />
+
+      {/* 3.5 Proyección de vencimientos mensuales (cuánto pagar/cobrar cada mes) */}
+      <DebtMonthlyDueCard debts={debts ?? []} typeFilter={typeFilter} />
 
       {/* 4. Gráficos de Balance por Entidad y Proporción de Liquidación */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
